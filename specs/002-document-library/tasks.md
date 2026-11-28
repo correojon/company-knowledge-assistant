@@ -53,7 +53,7 @@ Web application, as in Feature 001:
   - In backend/app/config.py, add the fields, a model validator with a custom error type for the overlap rule, a `_format_error` case that renders it, and the `files_dir` and `tmp_dir` properties.
   - Add the three keys, each with a one-line comment, to .env.example after `DATA_DIR`.
   - Add them to `CONFIG_KEYS` in backend/tests/conftest.py.
-- [ ] T003 Create `files/` and `tmp/` in the data directory, and set a busy timeout (contracts/configuration.md "Data directory layout", research.md R5).
+- [X] T003 Create `files/` and `tmp/` in the data directory, and set a busy timeout (contracts/configuration.md "Data directory layout", research.md R5).
 
   **Test first**, in backend/tests/integration/test_startup.py:
   - `test_prepare_data_dir_creates_files_and_tmp`: both directories exist after `startup()`.

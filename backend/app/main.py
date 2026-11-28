@@ -31,7 +31,7 @@ def startup(settings: Settings, provider: LLMProvider | None = None) -> AppState
 
     The provider is not contacted here: availability is checked lazily (FR-012).
     """
-    prepare_data_dir(settings.data_dir)
+    prepare_data_dir(settings.data_dir, settings.files_dir, settings.tmp_dir)
     engine = create_db_engine(settings.database_path)
     try:
         migration = migrate(engine)

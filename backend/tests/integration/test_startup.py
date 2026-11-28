@@ -56,6 +56,45 @@ def test_unwritable_data_dir_fails(tmp_path: Path) -> None:
     assert str(excinfo.value) == f"data directory '{data_dir}' is not writable"
 
 
+def test_prepare_data_dir_creates_files_and_tmp(tmp_path: Path) -> None:
+    from app import main
+    from app.config import Settings
+
+    settings = Settings(_env_file=None, llm_provider="fake", data_dir=tmp_path / "data")
+
+    state = main.startup(settings)
+    state.engine.dispose()
+
+    assert settings.files_dir.is_dir()
+    assert settings.tmp_dir.is_dir()
+
+
+@skip_if_root
+def test_unwritable_files_dir_fails(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    files_dir = data_dir / "files"
+    files_dir.mkdir(parents=True)
+    files_dir.chmod(0o500)
+    try:
+        with pytest.raises(StartupError) as excinfo:
+            prepare_data_dir(data_dir, files_dir, data_dir / "tmp")
+    finally:
+        files_dir.chmod(0o700)
+
+    assert str(excinfo.value) == f"data directory '{files_dir}' is not writable"
+
+
+def test_engine_connection_has_busy_timeout(tmp_path: Path) -> None:
+    engine = create_db_engine(tmp_path / "knowledge.sqlite3")
+    try:
+        with engine.connect() as conn:
+            busy_timeout = conn.execute(text("PRAGMA busy_timeout")).scalar_one()
+    finally:
+        engine.dispose()
+
+    assert busy_timeout == 5000
+
+
 def test_engine_connection_has_vec_and_pragmas(tmp_path: Path) -> None:
     engine = create_db_engine(tmp_path / "knowledge.sqlite3")
     try:
