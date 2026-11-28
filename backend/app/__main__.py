@@ -1,14 +1,16 @@
 """``python -m app``: load settings, prepare the store, then serve (FR-008).
 
-Startup runs before uvicorn so a broken store ends with one readable line and exit
-code 1, not a lifespan traceback (contracts/configuration.md "Startup errors").
+Bad configuration ends with one readable line per problem and exit code 2. Startup
+runs before uvicorn so a broken store ends with one readable line and exit code 1,
+not a lifespan traceback (contracts/configuration.md "Startup errors").
 """
 
 import sys
 
 import uvicorn
+from pydantic import ValidationError
 
-from app.config import load_settings, startup_notice
+from app.config import format_settings_errors, load_settings, startup_notice
 from app.db import StartupError
 from app.main import create_app, startup
 
@@ -17,7 +19,12 @@ PORT = 8000
 
 
 def main() -> None:
-    settings = load_settings()
+    try:
+        settings = load_settings()
+    except ValidationError as exc:
+        for line in format_settings_errors(exc):
+            print(line, file=sys.stderr)
+        sys.exit(2)
     notice = startup_notice(settings)
     if notice is not None:
         print(notice, flush=True)

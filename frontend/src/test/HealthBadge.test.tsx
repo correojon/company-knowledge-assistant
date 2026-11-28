@@ -157,3 +157,60 @@ describe("HealthBadge", () => {
     expect(signal?.aborted).toBe(true)
   })
 })
+
+describe("HealthBadge LLM status", () => {
+  const ollama: HealthReport["llm"] = {
+    provider: "ollama",
+    model: "llama3.2:3b",
+    status: "available",
+    reason: null,
+    checked_at: "2026-11-27T10:15:00Z",
+  }
+
+  it("shows an available model", async () => {
+    fetchMock.mockResolvedValue(Response.json({ ...report, llm: ollama }))
+
+    render(<HealthBadge />)
+    await advance(0)
+
+    expect(
+      screen.getByText("LLM: ollama · llama3.2:3b — available"),
+    ).toBeInTheDocument()
+  })
+
+  it("shows an unavailable model with its reason while the backend stays healthy", async () => {
+    const reason = "cannot reach http://host.docker.internal:11434 (is Ollama running?)"
+    fetchMock.mockResolvedValue(
+      Response.json({ ...report, llm: { ...ollama, status: "unavailable", reason } }),
+    )
+
+    render(<HealthBadge />)
+    await advance(0)
+
+    expect(
+      screen.getByText(`LLM: ollama · llama3.2:3b — unavailable (${reason})`),
+    ).toBeInTheDocument()
+    expect(screen.getByText("Backend: healthy")).toBeInTheDocument()
+  })
+
+  it("hides the LLM badge while the backend is unreachable", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...report, llm: ollama }))
+    fetchMock.mockImplementation(hangingFetch)
+
+    render(<HealthBadge />)
+    await advance(0)
+    expect(screen.getByText(/^LLM:/)).toBeInTheDocument()
+    await advance(10_000)
+
+    expect(screen.getByText("Backend: unreachable")).toBeInTheDocument()
+    expect(screen.queryByText(/^LLM:/)).not.toBeInTheDocument()
+  })
+
+  it("hides the LLM badge before the first response", () => {
+    fetchMock.mockImplementation(hangingFetch)
+
+    render(<HealthBadge />)
+
+    expect(screen.queryByText(/^LLM:/)).not.toBeInTheDocument()
+  })
+})

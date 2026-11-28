@@ -15,6 +15,10 @@ import pytest
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
+# pytester runs a child pytest session, so tests can prove that variables exported in
+# the developer's shell never reach a test (test_isolation.py).
+pytest_plugins = ["pytester"]
+
 # Every key in contracts/configuration.md. Values inherited from the shell or from a
 # developer's environment must never reach a test.
 CONFIG_KEYS = (

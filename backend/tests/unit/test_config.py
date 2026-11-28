@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app import config
-from app.config import Settings, load_settings
+from app.config import Settings, format_settings_errors, load_settings
 
 
 @pytest.fixture
@@ -169,3 +169,137 @@ def test_notice_when_config_file_absent() -> None:
 
     assert startup_notice(Settings(config_file_loaded=False)) == NO_CONFIG_NOTICE
     assert startup_notice(Settings(config_file_loaded=True)) is None
+
+
+OPENAI_COMPAT_FIELDS = {
+    "openai_compat_base_url": "https://api.example.com/openai/v1",
+    "openai_compat_api_key": "sk-test-SECRET123",
+    "openai_compat_model": "some-model",
+}
+
+
+def _errors(**fields: object) -> ValidationError:
+    with pytest.raises(ValidationError) as excinfo:
+        Settings(**fields)
+    return excinfo.value
+
+
+def test_openai_compat_with_every_field_is_valid() -> None:
+    settings = Settings(llm_provider="openai_compat", **OPENAI_COMPAT_FIELDS)
+
+    assert settings.llm_provider == "openai_compat"
+
+
+def test_openai_compat_reports_every_missing_field_separately() -> None:
+    errors = _errors(llm_provider="openai_compat").errors()
+
+    assert [error["loc"] for error in errors] == [
+        ("openai_compat_base_url",),
+        ("openai_compat_api_key",),
+        ("openai_compat_model",),
+    ]
+
+
+@pytest.mark.parametrize("missing", sorted(OPENAI_COMPAT_FIELDS))
+def test_openai_compat_reports_one_missing_field(missing: str) -> None:
+    fields = {**OPENAI_COMPAT_FIELDS, missing: ""}
+
+    errors = _errors(llm_provider="openai_compat", **fields).errors()
+
+    assert [error["loc"] for error in errors] == [(missing,)]
+
+
+def test_ollama_requires_a_model() -> None:
+    errors = _errors(llm_provider="ollama", ollama_model="").errors()
+
+    assert [error["loc"] for error in errors] == [("ollama_model",)]
+
+
+@pytest.mark.parametrize("provider", ["fake", "ollama"])
+def test_openai_compat_fields_are_optional_for_other_providers(provider: str) -> None:
+    assert Settings(llm_provider=provider).openai_compat_model == ""
+
+
+def test_fake_does_not_need_an_ollama_model() -> None:
+    assert Settings(llm_provider="fake", ollama_model="").ollama_model == ""
+
+
+def test_format_unknown_provider() -> None:
+    lines = format_settings_errors(_errors(llm_provider="banana"))
+
+    assert lines == [
+        "Invalid configuration: LLM_PROVIDER='banana' is not allowed. "
+        "Allowed values: fake, ollama, openai_compat."
+    ]
+
+
+def test_format_empty_provider() -> None:
+    lines = format_settings_errors(_errors(llm_provider=""))
+
+    assert lines == [
+        "Invalid configuration: LLM_PROVIDER='' is not allowed. "
+        "Allowed values: fake, ollama, openai_compat."
+    ]
+
+
+def test_format_missing_openai_compat_fields() -> None:
+    lines = format_settings_errors(_errors(llm_provider="openai_compat"))
+
+    assert lines == [
+        f"Invalid configuration: {name} is required when LLM_PROVIDER=openai_compat."
+        for name in (
+            "OPENAI_COMPAT_BASE_URL",
+            "OPENAI_COMPAT_API_KEY",
+            "OPENAI_COMPAT_MODEL",
+        )
+    ]
+
+
+def test_format_missing_ollama_model() -> None:
+    lines = format_settings_errors(_errors(llm_provider="ollama", ollama_model=""))
+
+    assert lines == [
+        "Invalid configuration: OLLAMA_MODEL is required when LLM_PROVIDER=ollama."
+    ]
+
+
+@pytest.mark.parametrize("value", ["ftp://x", "not a url"])
+@pytest.mark.parametrize("field", ["ollama_base_url", "openai_compat_base_url"])
+def test_format_invalid_url(field: str, value: str) -> None:
+    lines = format_settings_errors(_errors(**{field: value}))
+
+    assert lines == [
+        f"Invalid configuration: {field.upper()}='{value}' is not a valid http(s) URL."
+    ]
+
+
+def test_format_lists_every_problem() -> None:
+    lines = format_settings_errors(
+        _errors(llm_provider="banana", ollama_base_url="ftp://x")
+    )
+
+    assert lines == [
+        "Invalid configuration: LLM_PROVIDER='banana' is not allowed. "
+        "Allowed values: fake, ollama, openai_compat.",
+        "Invalid configuration: OLLAMA_BASE_URL='ftp://x' is not a valid http(s) URL.",
+    ]
+
+
+def test_format_other_errors_name_the_env_variable() -> None:
+    lines = format_settings_errors(_errors(llm_timeout_seconds=0))
+
+    assert len(lines) == 1
+    assert lines[0].startswith("Invalid configuration: LLM_TIMEOUT_SECONDS")
+
+
+def test_formatted_errors_never_contain_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_COMPAT_API_KEY", "sk-test-SECRET123")
+    monkeypatch.setenv("OPENAI_COMPAT_BASE_URL", "ftp://x")
+
+    exc = _errors(llm_provider="openai_compat")
+    lines = format_settings_errors(exc)
+
+    assert lines  # base URL and model are reported
+    assert all("SECRET123" not in line for line in lines)

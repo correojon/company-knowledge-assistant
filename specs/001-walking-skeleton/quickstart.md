@@ -84,4 +84,4 @@ In both cases, setting `FRONTEND_PORT=5174` in `.env` fixes it, and the README s
 
 ## V10. Secrets never committed (SC-007)
 
-`git log -p | grep -iE "api[_-]?key\s*=\s*\S{8,}"` prints nothing, and `git check-ignore .env` confirms that `.env` is ignored.
+`git log -p | grep -iE "api[_-]?key\s*=\s*['\"]?[A-Za-z0-9_-]{20,}"` prints nothing (the pattern matches a literal key of 20 or more characters, so code such as `api_key=settings.openai_compat_api_key` and short test placeholders such as `"sk-test"` do not match), and `git check-ignore .env` confirms that `.env` is ignored.

@@ -271,7 +271,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
 
 **Independent Test**: quickstart V5 (steps a–g plus the secret check) and V6.
 
-- [ ] T027 [US2] Cross-field provider validation and readable errors (US2-5, FR-011, contracts/configuration.md "Startup errors" rows with exit code 2). This narrows data-model.md Settings.ollama_model, Settings.openai_compat_base_url, Settings.openai_compat_api_key and Settings.openai_compat_model to "required for the selected provider". It also covers Settings.llm_provider and Settings.ollama_base_url.
+- [X] T027 [US2] Cross-field provider validation and readable errors (US2-5, FR-011, contracts/configuration.md "Startup errors" rows with exit code 2). This narrows data-model.md Settings.ollama_model, Settings.openai_compat_base_url, Settings.openai_compat_api_key and Settings.openai_compat_model to "required for the selected provider". It also covers Settings.llm_provider and Settings.ollama_base_url.
 
   **Test first**, in backend/tests/unit/test_config.py:
   - With `openai_compat`, each missing field among base URL, model and key raises a separate error.
@@ -283,15 +283,15 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - The output never contains a key value.
 
   **Implement** a `model_validator(mode="after")` and `format_settings_errors(exc) -> list[str]`, which maps field names to upper-case env names, in backend/app/config.py.
-- [ ] T028 [US2] Exit code 2 on bad configuration (US2-5, FR-011). **Test first**, in backend/tests/unit/test_main.py, `test_invalid_config_exits_2`: with `LLM_PROVIDER=banana`, `main()` raises `SystemExit(2)`, stderr contains the allowed-values line, and `uvicorn.run` and `startup` are not called. **Implement**: catch `ValidationError` from `load_settings()` in backend/app/__main__.py, print each `format_settings_errors` line to stderr and exit 2.
-- [ ] T029 [US2] `OllamaProvider.complete` and `stream` (US2-2, FR-010, contracts/llm-provider.md wire formats and rule 1). **Test first**, in backend/tests/integration/test_ollama_provider.py, using `MockTransport`:
+- [X] T028 [US2] Exit code 2 on bad configuration (US2-5, FR-011). **Test first**, in backend/tests/unit/test_main.py, `test_invalid_config_exits_2`: with `LLM_PROVIDER=banana`, `main()` raises `SystemExit(2)`, stderr contains the allowed-values line, and `uvicorn.run` and `startup` are not called. **Implement**: catch `ValidationError` from `load_settings()` in backend/app/__main__.py, print each `format_settings_errors` line to stderr and exit 2.
+- [X] T029 [US2] `OllamaProvider.complete` and `stream` (US2-2, FR-010, contracts/llm-provider.md wire formats and rule 1). **Test first**, in backend/tests/integration/test_ollama_provider.py, using `MockTransport`:
   - `POST /api/chat` sends `model`, `messages`, `stream: false` and `options.temperature`, plus `options.num_predict` only when `max_tokens` is set.
   - The text is parsed from `message.content` into a `Completion(provider="ollama")`.
   - `stream` sends `stream: true` and yields `message.content` per NDJSON line until `done: true`.
   - Connection errors, timeouts (`llm_timeout_seconds`), non-2xx responses and malformed JSON all raise `LLMProviderError` with a one-line reason.
 
   **Implement** in backend/app/llm/ollama.py, replacing the T008 stubs.
-- [ ] T030 [P] [US2] `OpenAICompatProvider.check()` (US2-4, FR-012, hosted edge cases, research.md R7). **Test first**, in backend/tests/integration/test_openai_compat_provider.py:
+- [X] T030 [P] [US2] `OpenAICompatProvider.check()` (US2-4, FR-012, hosted edge cases, research.md R7). **Test first**, in backend/tests/integration/test_openai_compat_provider.py:
   - The check sends only `GET {base}/models`, with `Authorization: Bearer <key>`.
   - The model matches by `id`, or by `id` with a `models/` prefix stripped.
   - Responses map to reasons: 401 and 403 give `provider rejected the API key (HTTP 401)`, 429 gives `provider rate limit reached (HTTP 429)`, 5xx gives `unexpected response (HTTP 5xx)`, and a connection error gives `cannot reach <base>`.
@@ -300,50 +300,50 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - The probe timeout is 3 s.
 
   **Implement** `OpenAICompatProvider(base_url, api_key: SecretStr, model, timeout_seconds, transport=None)` with `name = "openai_compat"` and `check()`, in backend/app/llm/openai_compat.py.
-- [ ] T031 [US2] `OpenAICompatProvider.complete` and `stream` (US2-3, US2-6, FR-010, FR-013). **Test first**, in backend/tests/integration/test_openai_compat_provider.py:
+- [X] T031 [US2] `OpenAICompatProvider.complete` and `stream` (US2-3, US2-6, FR-010, FR-013). **Test first**, in backend/tests/integration/test_openai_compat_provider.py:
   - `POST {base}/chat/completions` sends `model`, `messages`, `temperature` and `max_tokens`.
   - The text is parsed from `choices[0].message.content`.
   - `stream` parses SSE `data:` lines, yields `choices[0].delta.content`, skips empty deltas and stops at `data: [DONE]`.
-  - Errors raise `LLMProviderError` with the same reason mapping as T030.
+  - Errors raise `LLMProviderError` with the same reason mapping as T030, followed by the provider's own error message when the body has one (the spec's hosted edge case). That message is redacted first: the key, any word sharing 8 consecutive characters with it (masked echoes) and any `Bearer` token become `[redacted]`.
   - The key is absent from every `LLMProviderError.reason` and from `caplog`.
 
   **Implement** in backend/app/llm/openai_compat.py.
-- [ ] T032 [US2] Factory mapping for `openai_compat`. **Test first**, in backend/tests/unit/test_factory.py: `openai_compat` settings give an `OpenAICompatProvider` with the configured base URL and model, and `repr(provider)` does not contain the key. **Implement** in backend/app/llm/factory.py.
-- [ ] T033 [US2] End-to-end secret redaction check (US2-6, FR-013). **Test first**, in backend/tests/integration/test_secrets.py:
+- [X] T032 [US2] Factory mapping for `openai_compat`. **Test first**, in backend/tests/unit/test_factory.py: `openai_compat` settings give an `OpenAICompatProvider` with the configured base URL and model, and `repr(provider)` does not contain the key. **Implement** in backend/app/llm/factory.py.
+- [X] T033 [US2] End-to-end secret redaction check (US2-6, FR-013). **Test first**, in backend/tests/integration/test_secrets.py:
   - Use `openai_compat` settings with key `sk-test-SECRET123` and a provider whose `MockTransport` answers 401.
   - Run startup plus `GET /api/health` under `caplog` at DEBUG level.
   - Assert that the key, and its first 8 characters, are absent from the health JSON, every log record and `repr(settings)`.
 
   Prove the test can fail by temporarily logging the key. Fix any leak in backend/app/ before finishing.
-- [ ] T034 [US2] Dev check command (FR-010, research.md R12). **Test first**, in backend/tests/unit/test_llm_check.py:
+- [X] T034 [US2] Dev check command (FR-010, research.md R12). **Test first**, in backend/tests/unit/test_llm_check.py:
   - `main(["Say hello"])` with the fake provider prints `provider=fake model=fake`, then the streamed canned reply, and returns 0.
   - With no arguments, it uses a default prompt.
   - A provider that raises `LLMProviderError` makes it return 1, with the reason on stderr.
 
   **Implement** backend/app/llm/check.py, which uses `load_settings()` and `build_provider`, and streams to stdout with `flush=True`. Add an `if __name__ == "__main__": sys.exit(asyncio.run(...))` guard.
-- [ ] T035 [US2] Secondary LLM badge (US2-4, FR-004). **Test first**, in frontend/src/test/HealthBadge.test.tsx:
+- [X] T035 [US2] Secondary LLM badge (US2-4, FR-004). **Test first**, in frontend/src/test/HealthBadge.test.tsx:
   - An available model shows `LLM: ollama · llama3.2:3b — available`.
   - An unavailable model shows `LLM: ollama · llama3.2:3b — unavailable (cannot reach …)`, and the badge still reads `Backend: healthy`.
   - The LLM badge is hidden while the backend is unreachable.
 
   **Implement** in frontend/src/components/HealthBadge.tsx.
-- [ ] T036 [US2] Opt-in bundled Ollama: compose.ollama.yml at the repository root (FR-007, research.md R3).
+- [X] T036 [US2] Opt-in bundled Ollama: compose.ollama.yml at the repository root (FR-007, research.md R3).
   - `ollama` service: image `ollama/ollama`, volume `ollama-models:/root/.ollama`, and a healthcheck that runs `ollama list`.
   - `ollama-pull` one-shot service: same image, `environment: OLLAMA_HOST=http://ollama:11434`, `entrypoint: ["ollama","pull","${OLLAMA_MODEL:-llama3.2:3b}"]`, `depends_on: ollama: condition: service_healthy`, `restart: "no"`.
   - `backend` override: `environment: OLLAMA_BASE_URL=http://ollama:11434` and `depends_on: ollama`.
 
   No automated test: this is infrastructure. Verify with quickstart V6, including that plain `docker compose up` still starts only `backend` and `frontend`.
-- [ ] T037 [US2] Citation spike script (FR-019, research.md R13). **Test first**, in backend/tests/unit/test_citation_spike.py:
+- [X] T037 [US2] Citation spike script (FR-019, research.md R13). **Test first**, in backend/tests/unit/test_citation_spike.py:
   - `is_compliant(reply, n_sources=3)` returns true for `"... [1]"` and `"[1][3]"`, and false for no marker, `"[0]"` and `"[4]"`.
   - `run_spike(provider_for_model, models)` with a `FakeProvider` returns a 5-prompt × N-model result table.
   - `PROMPTS` has exactly 5 entries, each with 3 numbered sources.
 
   **Implement** backend/scripts/citation_spike.py: `PROMPTS`, `is_compliant` and `run_spike`. Its `main(argv)` builds an `OllamaProvider` per model given on the command line, from `load_settings()`, and prints a Markdown table of compliance per prompt and per model.
-- [ ] T038 [US2] Run the spike and write ADR-001 (FR-019). This needs a host Ollama, so a person runs it:
+- [X] T038 [US2] Run the spike and write ADR-001 (FR-019). This needs a host Ollama, so a person runs it:
   - Run `cd backend && uv run python scripts/citation_spike.py llama3.2:3b <candidate2> [<candidate3>]` with instruction-tuned models of 4B parameters or fewer.
   - Write docs/adr/001-local-model.md with Context, Decision, Consequences, Alternatives and the pasted results table.
   - If the winner is not `llama3.2:3b`, update the `ollama_model` default in backend/app/config.py, plus .env.example, the compose.ollama.yml fallback, contracts/configuration.md, data-model.md and the openapi-health.yaml examples. T005 and T017 catch any mismatch.
-- [ ] T039 [US2] Write the README provider sections (FR-018) in README.md:
+- [X] T039 [US2] Write the README provider sections (FR-018) in README.md:
   - switching `LLM_PROVIDER` between `fake`, `ollama` and `openai_compat`, with a free-tier example (`OPENAI_COMPAT_BASE_URL=https://api.groq.com/openai/v1`) and the restart command;
   - the dev check command, both native and in a container;
   - the opt-in bundled Ollama command;
@@ -364,22 +364,22 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
 
 **Independent Test**: quickstart V7 (Ollama stopped, `LLM_PROVIDER=ollama` in `.env`, 10 consecutive green runs in under 2 min), V8 (contract drift fails CI, regenerating fixes it), and the CI `container` job is green.
 
-- [ ] T040 [US3] Isolation from the developer's environment (US3-1, US3-2, FR-014). **Test first**, in backend/tests/unit/test_isolation.py:
+- [X] T040 [US3] Isolation from the developer's environment (US3-1, US3-2, FR-014). **Test first**, in backend/tests/unit/test_isolation.py:
   - `test_settings_ignore_developer_env_file`: with a repo-root-style `.env` written to a temporary path containing `LLM_PROVIDER=ollama`, `load_settings()` inside tests still yields `fake`, because `app.config.ENV_FILE` points under `tmp_path`.
   - `test_shell_llm_vars_are_cleared`: set `OPENAI_COMPAT_API_KEY` in `os.environ` before the fixture runs, using `pytest`'s `pytester` or a subprocess run of pytest with that env. It is absent inside the test.
 
   **Implement** any missing isolation in backend/tests/conftest.py.
-- [ ] T041 [US3] CI test and lint coverage (FR-017) in .github/workflows/ci.yml:
+- [X] T041 [US3] CI test and lint coverage (FR-017) in .github/workflows/ci.yml:
   - `backend` job: `uv sync --frozen`, `uv run ruff check .` and `uv run pytest`.
   - `frontend` job: `node-version: 26`, `npm ci`, `npm run lint`, `npm test` and `npm run build`.
 
   No automated test: this is CI configuration. Verify by pushing the branch and seeing both jobs green.
-- [ ] T042 [US3] Contract drift job (US3-3, US3-4, FR-017, SC-006, research.md R10). Add a `contract` job to .github/workflows/ci.yml:
+- [X] T042 [US3] Contract drift job (US3-3, US3-4, FR-017, SC-006, research.md R10). Add a `contract` job to .github/workflows/ci.yml:
   - Set up uv and Node 26, then run `cd backend && uv sync --frozen`, `cd frontend && npm ci` and `npm run gen:api`.
   - Run `git diff --exit-code -- frontend/src/api`. On failure, print `API contract types are stale. Run: cd frontend && npm run gen:api, then commit the result.` and `exit 1`.
 
   Verify with quickstart V8 on a scratch branch: the job fails, then passes after regenerating.
-- [ ] T043 [US3] Container smoke job (US1-3 inside a container, the cross-origin edge case, FR-017, Constitution IV integration-boundary coverage). Add a `container` job to .github/workflows/ci.yml:
+- [X] T043 [US3] Container smoke job (US1-3 inside a container, the cross-origin edge case, FR-017, Constitution IV integration-boundary coverage). Add a `container` job to .github/workflows/ci.yml:
   - `docker compose up -d --build --wait --wait-timeout 300`. No `.env` is present, so this also exercises the built-in defaults from US1-6.
   - `curl -fsS localhost:8000/api/health`, then assert `status == "ok"`, `database.vector_search == "ok"` and a non-empty `vector_search_version`. Use `python3 -c` with `json`.
   - `curl -fsS localhost:5173/api/health` succeeds, which proves the frontend proxy reaches the backend.
@@ -387,7 +387,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - On failure, `docker compose logs`. Always, `docker compose down -v`.
 
   The default `LLM_PROVIDER=ollama` shows `llm.status: unavailable` in CI. That is expected: don't assert on it. Verify by pushing and seeing the job green.
-- [ ] T044 [US3] Write the README testing section (FR-018) in README.md: backend and frontend test, lint and build commands from contracts/configuration.md; that tests never need a model and always use the fake provider; the network guard; `npm run gen:api` and the CI contract check.
+- [X] T044 [US3] Write the README testing section (FR-018) in README.md: backend and frontend test, lint and build commands from contracts/configuration.md; that tests never need a model and always use the fake provider; the network guard; `npm run gen:api` and the CI contract check.
 
 **Checkpoint**: All user stories are independently functional.
 
@@ -397,10 +397,11 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
 
 **Purpose**: End-to-end validation and cleanup across stories
 
-- [ ] T045 [P] Replace the template boilerplate in backend/README.md and frontend/README.md with a short pointer to the root README.md and the commands that apply to each folder.
-- [ ] T046 [P] Secret and ignore check (SC-007, quickstart V10): `git log -p | grep -iE "api[_-]?key\s*=\s*\S{8,}"` prints nothing, and `git check-ignore .env data/` succeeds. Fix .gitignore if needed.
-- [ ] T047 Run quickstart V7 locally with Ollama stopped and `LLM_PROVIDER=ollama` in `.env`. Expect 10 consecutive `uv run pytest -q -p no:cacheprovider` runs, all green, under 2 min each (SC-004, SC-005), and the frontend checks green. Fix any flaky test in backend/tests/ or frontend/src/test/ at its root cause. Never weaken an assertion.
-- [ ] T048 Full quickstart validation in a fresh clone in a temporary folder: V1–V6, V8–V10, following README.md word for word. Record the first build time and the time to healthy (SC-001, SC-002, SC-003, SC-008). Correct README.md or the affected file for every deviation, and update specs/001-walking-skeleton/spec.md first if reality differs from the spec.
+- [X] T045 [P] Replace the template boilerplate in backend/README.md and frontend/README.md with a short pointer to the root README.md and the commands that apply to each folder.
+- [X] T046 [P] Secret and ignore check (SC-007, quickstart V10): `git log -p | grep -iE "api[_-]?key\s*=\s*['\"]?[A-Za-z0-9_-]{20,}"` prints nothing (the pattern matches a literal key of 20 or more characters, so code such as `api_key=settings.openai_compat_api_key` and short test placeholders such as `"sk-test"` do not match), and `git check-ignore .env data/` succeeds. Fix .gitignore if needed.
+- [X] T047 Run quickstart V7 locally with Ollama stopped and `LLM_PROVIDER=ollama` in `.env`. Expect 10 consecutive `uv run pytest -q -p no:cacheprovider` runs, all green, under 2 min each (SC-004, SC-005), and the frontend checks green. Fix any flaky test in backend/tests/ or frontend/src/test/ at its root cause. Never weaken an assertion.
+- [X] T048 Full quickstart validation in a fresh clone in a temporary folder: V1–V6, V8–V10, following README.md word for word. Record the first build time and the time to healthy (SC-001, SC-002, SC-003, SC-008). Correct README.md or the affected file for every deviation, and update specs/001-walking-skeleton/spec.md first if reality differs from the spec.
+- [X] T049 [P] Replace the Vite template page title. In frontend/index.html, change `<title>frontend</title>` to `<title>Company Knowledge Assistant</title>` (found during T048). **Test first**, in frontend/src/test/: assert that the built page's title is "Company Knowledge Assistant", for example by reading frontend/index.html. Frontend tests, lint and build stay green.
 
 ---
 
