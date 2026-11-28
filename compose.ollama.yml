@@ -1,0 +1,36 @@
+# Opt-in bundled local model (FR-007, research.md R3). Use together with compose.yml:
+#   docker compose -f compose.yml -f compose.ollama.yml up --build
+# The first run downloads OLLAMA_MODEL into the ollama-models volume; later runs reuse it.
+services:
+  ollama:
+    image: ollama/ollama
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  # One-shot: pulls the model, then exits. A model already in the volume is not downloaded again.
+  ollama-pull:
+    image: ollama/ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-llama3.2:3b}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    environment:
+      # Overrides the host-gateway URL from compose.yml.
+      OLLAMA_BASE_URL: http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+volumes:
+  ollama-models:

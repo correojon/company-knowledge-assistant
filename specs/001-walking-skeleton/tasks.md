@@ -327,7 +327,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - The LLM badge is hidden while the backend is unreachable.
 
   **Implement** in frontend/src/components/HealthBadge.tsx.
-- [ ] T036 [US2] Opt-in bundled Ollama: compose.ollama.yml at the repository root (FR-007, research.md R3).
+- [X] T036 [US2] Opt-in bundled Ollama: compose.ollama.yml at the repository root (FR-007, research.md R3).
   - `ollama` service: image `ollama/ollama`, volume `ollama-models:/root/.ollama`, and a healthcheck that runs `ollama list`.
   - `ollama-pull` one-shot service: same image, `environment: OLLAMA_HOST=http://ollama:11434`, `entrypoint: ["ollama","pull","${OLLAMA_MODEL:-llama3.2:3b}"]`, `depends_on: ollama: condition: service_healthy`, `restart: "no"`.
   - `backend` override: `environment: OLLAMA_BASE_URL=http://ollama:11434` and `depends_on: ollama`.
