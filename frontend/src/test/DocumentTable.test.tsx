@@ -21,6 +21,11 @@ vi.mock("@/api/documents", () => ({
     new Promise<UploadResult>((resolve) => {
       uploadCalls.push({ file, resolve })
     }),
+  getDocument: () => new Promise(() => {}),
+  listDocumentChunks: () => new Promise(() => {}),
+  reprocessDocument: () => new Promise(() => {}),
+  deleteDocument: () => new Promise(() => {}),
+  documentFileUrl: (id: number) => `/api/documents/${id}/file`,
 }))
 
 function makeDocument(overrides: Partial<Document> = {}): Document {
@@ -116,6 +121,19 @@ describe("DocumentTable", () => {
     ])
 
     expect(within(rows()[0]).getByText("no extractable text")).toBeVisible()
+  })
+
+  it("has a Download link to the original file on each row", async () => {
+    render(<Library />)
+    await answer([makeDocument({ id: 2, filename: "notes.md" }), makeDocument({ id: 1 })])
+
+    const [first, second] = rows()
+    const firstLink = within(first).getByRole("link", { name: /download/i })
+    expect(firstLink).toHaveAttribute("href", "/api/documents/2/file")
+    expect(firstLink).toHaveAttribute("download")
+    const secondLink = within(second).getByRole("link", { name: /download/i })
+    expect(secondLink).toHaveAttribute("href", "/api/documents/1/file")
+    expect(secondLink).toHaveAttribute("download")
   })
 
   it("shows No documents yet for an empty library", async () => {

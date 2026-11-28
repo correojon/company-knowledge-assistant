@@ -1,5 +1,6 @@
-import type { Document } from "@/api/documents"
+import { documentFileUrl, type Document } from "@/api/documents"
 import { Badge } from "@/components/ui/badge"
+import { buttonVariants } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -36,6 +37,9 @@ export function DocumentTable({ documents, onOpen, selectedId = null }: Document
           <TableHead>Uploaded</TableHead>
           <TableHead>Status</TableHead>
           <TableHead className="text-right">Pieces</TableHead>
+          <TableHead>
+            <span className="sr-only">Actions</span>
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -72,6 +76,16 @@ export function DocumentTable({ documents, onOpen, selectedId = null }: Document
               </div>
             </TableCell>
             <TableCell className="text-right tabular-nums">{document.chunk_count}</TableCell>
+            <TableCell className="text-right">
+              <a
+                href={documentFileUrl(document.id)}
+                download
+                aria-label={`Download ${document.filename}`}
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                Download
+              </a>
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>

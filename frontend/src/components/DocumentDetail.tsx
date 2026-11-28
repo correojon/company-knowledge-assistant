@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import {
+  deleteDocument,
   documentFileUrl,
   getDocument,
   listDocumentChunks,
+  reprocessDocument,
   type Chunk,
   type Document,
 } from "@/api/documents"
+import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -24,6 +27,10 @@ type DocumentDetailProps = {
   /** The document as the polled list has it; a status change there triggers a refetch. */
   document: Document
   onClose: () => void
+  /** A re-process was accepted; `document` is the row as the server now has it (pending). */
+  onReprocessed: (document: Document) => void
+  /** The document was deleted. */
+  onDeleted: (id: number) => void
 }
 
 function Field({ term, children }: { term: string; children: ReactNode }) {
@@ -52,15 +59,23 @@ function Piece({ chunk }: { chunk: Chunk }) {
 
 /**
  * One document's details and its pieces in document order (FR-015), with a download of the
- * original (FR-015a). Mount it with `key={document.id}` so another document starts afresh.
+ * original (FR-015a), re-process (FR-016) and delete (FR-017). Mount it with `key={document.id}` so another document starts afresh.
  */
-export function DocumentDetail({ document: listed, onClose }: DocumentDetailProps) {
+export function DocumentDetail({
+  document: listed,
+  onClose,
+  onReprocessed,
+  onDeleted,
+}: DocumentDetailProps) {
   const headingId = useId()
   const [fetched, setFetched] = useState<Document | null>(null)
   const [chunks, setChunks] = useState<Chunk[] | null>(null)
   const [total, setTotal] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   // The signal of the current load; a status change aborts the previous one.
   const controller = useRef<AbortController | null>(null)
 
@@ -112,8 +127,43 @@ export function DocumentDetail({ document: listed, onClose }: DocumentDetailProp
     )
   }, [id, chunks])
 
-  // The fetched copy is the fresher one once it arrives; the listed one shows meanwhile.
-  const document = fetched ?? listed
+  const reprocess = useCallback(() => {
+    setBusy(true)
+    setActionError(null)
+    reprocessDocument(id).then(
+      (result) => {
+        setBusy(false)
+        if (result.ok) onReprocessed(result.document)
+        else setActionError(result.error.message)
+      },
+      () => {
+        setBusy(false)
+        setActionError("Could not re-process the document.")
+      },
+    )
+  }, [id, onReprocessed])
+
+  const remove = useCallback(() => {
+    setConfirming(false)
+    setBusy(true)
+    setActionError(null)
+    deleteDocument(id).then(
+      (result) => {
+        setBusy(false)
+        if (result.ok) onDeleted(id)
+        else setActionError(result.error.message)
+      },
+      () => {
+        setBusy(false)
+        setActionError("Could not delete the document.")
+      },
+    )
+  }, [id, onDeleted])
+
+  // The fetched copy is the fresher one once it arrives, until the list reports a newer
+  // status (e.g. pending right after a re-process); the listed one shows meanwhile.
+  const document = fetched && fetched.status === listed.status ? fetched : listed
+  const active = listed.status === "pending" || listed.status === "processing"
 
   return (
     <section
@@ -124,7 +174,24 @@ export function DocumentDetail({ document: listed, onClose }: DocumentDetailProp
         <h2 id={headingId} className="min-w-0 text-lg font-semibold break-words">
           {document.filename}
         </h2>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={active || busy}
+            title={active ? "Already being processed" : undefined}
+            onClick={reprocess}
+          >
+            Re-process
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={busy}
+            onClick={() => setConfirming(true)}
+          >
+            Delete
+          </Button>
           <a
             href={documentFileUrl(document.id)}
             download
@@ -137,6 +204,26 @@ export function DocumentDetail({ document: listed, onClose }: DocumentDetailProp
           </Button>
         </div>
       </div>
+
+      {actionError && (
+        <p role="alert" className="text-sm text-destructive">
+          {actionError}
+        </p>
+      )}
+
+      <ConfirmDialog
+        open={confirming}
+        title="Delete document?"
+        description={
+          <>
+            <span className="font-medium text-foreground break-words">{document.filename}</span>,
+            its pieces and its stored file will be removed. This cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        onConfirm={remove}
+        onCancel={() => setConfirming(false)}
+      />
 
       <dl className="flex flex-col gap-1 text-sm">
         <Field term="Type">{TYPE_LABELS[document.file_type]}</Field>

@@ -440,7 +440,7 @@ Web application, as in Feature 001:
   - The detail refetches when the document's status changes in the polled list.
 
   **Implement** frontend/src/components/DocumentDetail.tsx as a panel or dialog opened from frontend/src/components/DocumentTable.tsx.
-- [ ] T037 [US3] Re-process, delete and download actions (US3-3 to US3-6, FR-015a). **Test first**, in frontend/src/test/DocumentDetail.test.tsx and DocumentTable.test.tsx:
+- [X] T037 [US3] Re-process, delete and download actions (US3-3 to US3-6, FR-015a). **Test first**, in frontend/src/test/DocumentDetail.test.tsx and DocumentTable.test.tsx:
   - Re-process is disabled while the document is `pending` or `processing`; otherwise it calls the API and the row shows `pending` at once.
   - Delete opens a confirm dialog naming the document. Cancel does nothing. Confirm calls the API, removes the row and closes the detail.
   - API errors show their message.

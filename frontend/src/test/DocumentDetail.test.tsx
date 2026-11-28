@@ -1,7 +1,13 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { Chunk, ChunkPage, Document } from "@/api/documents"
+import type {
+  Chunk,
+  ChunkPage,
+  DeleteResult,
+  Document,
+  ReprocessResult,
+} from "@/api/documents"
 import { DocumentsPage } from "@/components/DocumentsPage"
 import { ACTIVE_POLL_MS } from "@/hooks/useDocuments"
 
@@ -13,6 +19,10 @@ type ChunksCall = Pending<ChunkPage> & { id: number; offset: number; limit: numb
 const listCalls: ListCall[] = []
 const getCalls: GetCall[] = []
 const chunksCalls: ChunksCall[] = []
+type ReprocessCall = Pending<ReprocessResult> & { id: number }
+type DeleteCall = Pending<DeleteResult> & { id: number }
+const reprocessCalls: ReprocessCall[] = []
+const deleteCalls: DeleteCall[] = []
 
 vi.mock("@/api/documents", () => ({
   listDocuments: () =>
@@ -27,6 +37,14 @@ vi.mock("@/api/documents", () => ({
   listDocumentChunks: (id: number, offset: number, limit: number) =>
     new Promise<ChunkPage>((resolve, reject) => {
       chunksCalls.push({ id, offset, limit, resolve, reject })
+    }),
+  reprocessDocument: (id: number) =>
+    new Promise<ReprocessResult>((resolve, reject) => {
+      reprocessCalls.push({ id, resolve, reject })
+    }),
+  deleteDocument: (id: number) =>
+    new Promise<DeleteResult>((resolve, reject) => {
+      deleteCalls.push({ id, resolve, reject })
     }),
   documentFileUrl: (id: number) => `/api/documents/${id}/file`,
 }))
@@ -87,6 +105,25 @@ async function answerChunks(result: ChunkPage) {
   await act(async () => call.resolve(result))
 }
 
+async function answerReprocess(result: ReprocessResult) {
+  const call = take(reprocessCalls, "reprocess")
+  await act(async () => call.resolve(result))
+}
+
+async function answerDelete(result: DeleteResult) {
+  const call = take(deleteCalls, "delete")
+  await act(async () => call.resolve(result))
+}
+
+/** The library row of the named document, or null when it is not listed. */
+function row(filename: string) {
+  return (
+    screen
+      .queryAllByRole("row")
+      .find((candidate) => within(candidate).queryByRole("button", { name: filename })) ?? null
+  )
+}
+
 async function advance(ms: number) {
   await act(() => vi.advanceTimersByTimeAsync(ms))
 }
@@ -107,6 +144,8 @@ beforeEach(() => {
   listCalls.length = 0
   getCalls.length = 0
   chunksCalls.length = 0
+  reprocessCalls.length = 0
+  deleteCalls.length = 0
 })
 
 afterEach(() => {
@@ -250,5 +289,153 @@ describe("DocumentDetail", () => {
 
     fireEvent.click(within(detail()).getByRole("button", { name: "Close details" }))
     expect(screen.queryByRole("region", { name: "handbook.pdf" })).toBeNull()
+  })
+})
+
+describe("DocumentDetail actions", () => {
+  /** Open the document and settle the detail's first load. */
+  async function openLoaded(document: Document, library: Document[] = [document]) {
+    await openDocument(library, document.filename)
+    await answerGet(document)
+    await answerChunks(page([], 0))
+  }
+
+  it.each(["pending", "processing"] as const)(
+    "disables Re-process while the document is %s",
+    async (status) => {
+      await openLoaded(makeDocument({ status, chunk_count: 0, processed_at: null }))
+
+      const button = within(detail()).getByRole("button", { name: "Re-process" })
+      expect(button).toBeDisabled()
+      fireEvent.click(button)
+      expect(reprocessCalls).toHaveLength(0)
+    },
+  )
+
+  it.each(["ready", "failed"] as const)(
+    "re-processes a %s document and shows pending at once",
+    async (status) => {
+      const document = makeDocument(
+        status === "failed"
+          ? {
+              status,
+              failure_code: "no_extractable_text",
+              failure_message: "no extractable text",
+              chunk_count: 0,
+            }
+          : { status },
+      )
+      await openLoaded(document)
+
+      fireEvent.click(within(detail()).getByRole("button", { name: "Re-process" }))
+      expect(reprocessCalls.map((call) => call.id)).toEqual([1])
+      const pending = makeDocument({ status: "pending", chunk_count: document.chunk_count })
+      await answerReprocess({ ok: true, document: pending })
+
+      // Before any poll answers, the row and the detail already say pending.
+      const listed = row("handbook.pdf")
+      expect(listed).not.toBeNull()
+      expect(within(listed!).getByText("pending")).toHaveAttribute("data-slot", "badge")
+      expect(within(detail()).getByText("pending", { selector: "dd *, dd" })).toBeVisible()
+      expect(within(detail()).getByRole("button", { name: "Re-process" })).toBeDisabled()
+    },
+  )
+
+  it("keeps pending when a poll sent before the re-process answers with the old status", async () => {
+    await openLoaded(makeDocument())
+
+    // A poll goes out, then the re-process is accepted before that poll answers.
+    await advance(15000)
+    expect(listCalls).toHaveLength(1)
+    fireEvent.click(within(detail()).getByRole("button", { name: "Re-process" }))
+    await answerReprocess({ ok: true, document: makeDocument({ status: "pending" }) })
+    await answerList([makeDocument()])
+
+    expect(within(row("handbook.pdf")!).getByText("pending")).toBeVisible()
+  })
+
+  it("shows the message of a refused re-process", async () => {
+    await openLoaded(makeDocument())
+
+    fireEvent.click(within(detail()).getByRole("button", { name: "Re-process" }))
+    await answerReprocess({
+      ok: false,
+      error: {
+        code: "already_processing",
+        message: "This document is already being processed.",
+        existing_document: null,
+      },
+    })
+
+    expect(within(detail()).getByText("This document is already being processed.")).toBeVisible()
+    expect(within(row("handbook.pdf")!).getByText("ready")).toBeVisible()
+  })
+
+  it("shows a message when the re-process request fails", async () => {
+    await openLoaded(makeDocument())
+
+    fireEvent.click(within(detail()).getByRole("button", { name: "Re-process" }))
+    const call = take(reprocessCalls, "reprocess")
+    await act(async () => call.reject(new Error("network down")))
+
+    expect(within(detail()).getByText("Could not re-process the document.")).toBeVisible()
+  })
+
+  it("asks to confirm a delete naming the document, and Cancel does nothing", async () => {
+    await openLoaded(makeDocument())
+
+    fireEvent.click(within(detail()).getByRole("button", { name: "Delete" }))
+    const dialog = screen.getByRole("dialog")
+    expect(dialog).toHaveTextContent("handbook.pdf")
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await advance(0)
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(deleteCalls).toHaveLength(0)
+    expect(row("handbook.pdf")).not.toBeNull()
+    expect(detail()).toBeVisible()
+  })
+
+  it("deletes after confirming, removing the row and closing the detail", async () => {
+    const other = makeDocument({ id: 2, filename: "notes.md", file_type: "markdown" })
+    await openLoaded(makeDocument(), [other, makeDocument()])
+
+    fireEvent.click(within(detail()).getByRole("button", { name: "Delete" }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }))
+    expect(deleteCalls.map((call) => call.id)).toEqual([1])
+    await answerDelete({ ok: true })
+    await advance(0)
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(row("handbook.pdf")).toBeNull()
+    expect(row("notes.md")).not.toBeNull()
+    expect(screen.queryByRole("region", { name: "handbook.pdf" })).toBeNull()
+  })
+
+  it("shows the message of a refused delete", async () => {
+    await openLoaded(makeDocument())
+
+    fireEvent.click(within(detail()).getByRole("button", { name: "Delete" }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }))
+    await answerDelete({
+      ok: false,
+      error: { code: "not_found", message: "No such document.", existing_document: null },
+    })
+    await advance(0)
+
+    expect(within(detail()).getByText("No such document.")).toBeVisible()
+  })
+
+  it("shows a message when the delete request fails", async () => {
+    await openLoaded(makeDocument())
+
+    fireEvent.click(within(detail()).getByRole("button", { name: "Delete" }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }))
+    const call = take(deleteCalls, "delete")
+    await act(async () => call.reject(new Error("network down")))
+    await advance(0)
+
+    expect(within(detail()).getByText("Could not delete the document.")).toBeVisible()
+    expect(row("handbook.pdf")).not.toBeNull()
   })
 })

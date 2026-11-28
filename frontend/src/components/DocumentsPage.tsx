@@ -14,7 +14,7 @@ export function DocumentsPage() {
     onAccepted: () => refresh(),
   })
   const uploading = items.some((item) => item.state === "waiting" || item.state === "uploading")
-  const { documents, refresh } = useDocuments({ active: uploading })
+  const { documents, refresh, update, remove } = useDocuments({ active: uploading })
   const [selectedId, setSelectedId] = useState<number | null>(null)
 
   // The open document as the latest poll has it; gone from the list means the detail closes.
@@ -36,6 +36,11 @@ export function DocumentsPage() {
             key={selected.id}
             document={selected}
             onClose={() => setSelectedId(null)}
+            onReprocessed={update}
+            onDeleted={(id) => {
+              remove(id)
+              setSelectedId(null)
+            }}
           />
         )}
       </div>
