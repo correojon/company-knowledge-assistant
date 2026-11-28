@@ -96,6 +96,95 @@ docker compose exec backend uv run --no-sync python -m app.llm.check "Say hello"
 
 It prints the provider and model, then the reply. It exits with 0 on success, 1 when the provider fails (the reason goes to stderr) and 2 when the configuration is invalid.
 
+## Documents
+
+The **Documents** page holds the library the assistant will answer from. Drag files onto the drop area, or click it to choose them. Each file shows its own upload progress, then joins the table, newest first. Click a document's name to open its details: its pieces with their headings and page ranges, and the **Download**, **Re-process** and **Delete** buttons. Each table row also has a **Download** link.
+
+Demo files to try are in [samples/](samples/README.md).
+
+### Supported files and the size limit
+
+| Type | Extensions |
+|---|---|
+| PDF (with a text layer) | `.pdf` |
+| Word | `.docx` |
+| Markdown | `.md`, `.markdown` |
+| Plain text | `.txt` |
+
+The type is checked against the file's content as well as its extension, so a renamed file of another kind is rejected. Scanned PDFs that hold only images of text have nothing to read, so they fail with `no extractable text`.
+
+Files can be up to 25 MB (1 MB = 1 048 576 bytes). To change the limit, set `MAX_UPLOAD_MB` in `.env` to a whole number from 1 to 1024, then restart with `docker compose up -d`. The new limit applies to the next upload.
+
+Uploading a file whose content is already in the library is refused, whatever its name.
+
+### Statuses
+
+| Status | Meaning |
+|---|---|
+| `pending` | The upload was accepted and the file is stored. It waits its turn, because documents are processed one at a time. |
+| `processing` | The text is being read and split into pieces. |
+| `ready` | Done. The pieces are listed in the document's details. |
+| `failed` | The document could not be processed. The message says why. The file stays in the library, where you can download, re-process or delete it. |
+
+The table updates by itself; you never need to reload the page.
+
+### Rejection and failure messages
+
+A rejected upload shows its message next to the file in the upload list, and nothing is stored:
+
+| Message | Why |
+|---|---|
+| `This file is already in the library as "<name>".` | The same content is already in the library, possibly under another name. If that document failed, ` Re-process it instead.` is added. |
+| `The file is larger than the 25 MB limit.` | The file is over `MAX_UPLOAD_MB` (the number in the message follows the setting). |
+| `This file type is not supported. Supported types: PDF, DOCX, Markdown (.md, .markdown), plain text (.txt).` | The extension is not supported, or the content does not match it. |
+| `The file is empty.` | The file has 0 bytes. |
+| `Upload failed —` with **Retry** | The upload did not reach the backend, for example because it is not running. Nothing was stored; choose **Retry**. |
+
+A document that was accepted but could not be processed is marked `failed` with one of these messages:
+
+| Message | Why |
+|---|---|
+| `no extractable text` | The file holds no text, for example a scanned PDF of images only. |
+| `the file is password-protected` | The PDF or DOCX is encrypted. Remove the password and upload it again. |
+| `the file could not be read` | The file is damaged or not a valid file of its type. |
+| `processing was interrupted` | The backend stopped while the document was waiting or being processed. Choose **Re-process**. |
+
+**Re-process** is available for `ready` and `failed` documents. While a document is `pending` or `processing` it is disabled, and the API answers `This document is already being processed.`
+
+### Pieces and chunk settings
+
+Processing splits each document into pieces of whole sentences. Every heading starts a new piece, and each piece records its heading and, for PDFs, the pages it comes from. Two settings in `.env` control the size:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `CHUNK_TARGET_TOKENS` | `500` | Largest size of one piece, in tokens (a token is about three-quarters of an English word). 50 to 8192. |
+| `CHUNK_OVERLAP_TOKENS` | `50` | How much of the end of one piece is repeated at the start of the next, within a section. 0 or more, and below `CHUNK_TARGET_TOKENS`. |
+
+If the overlap is not below the target, the backend refuses to start with `Invalid configuration: CHUNK_OVERLAP_TOKENS must be less than CHUNK_TARGET_TOKENS.`
+
+Changed chunk settings apply only to documents processed afterwards. Documents already in the library keep their pieces until you choose **Re-process** on them.
+
+### Uploading from the command line
+
+```bash
+curl -F file=@samples/pump-manual.pdf localhost:8000/api/documents
+```
+
+The backend answers `202` with the new document, in status `pending`, or with an error whose `message` is one of the rejection messages above. List the library with `curl -s localhost:8000/api/documents`. If you changed `BACKEND_PORT`, use that port instead of 8000.
+
+### Where files are stored
+
+Everything lives in the data directory, `DATA_DIR` (the `app-data` volume, mounted at `/data`, under Docker; `backend/data` by default when you run without Docker, since `./data` is relative to `backend/`):
+
+```text
+DATA_DIR/
+├── knowledge.sqlite3     # the library: documents and their pieces
+├── files/<sha256>        # the original uploads, named by the SHA-256 of their content
+└── tmp/                  # uploads in progress; emptied at every start
+```
+
+The original file is kept byte for byte, and **Download** returns it under its original name. Deleting a document removes its row, its pieces and its stored file. `docker compose down` keeps the volume; `docker compose down -v` deletes it, and the whole library with it.
+
 ## Troubleshooting
 
 ### Containers cannot reach a host Ollama

@@ -477,7 +477,7 @@ Web application, as in Feature 001:
   - `scanned-page.pdf`: one image only
 
   The text is original, written for this project. Commit the generated files and samples/README.md, which says how they were made. **Test first**, in backend/tests/unit/test_make_samples.py: the script writes all five files to a temporary directory, and each passes `sniff` with the expected type.
-- [ ] T042 [P] README (FR-021). Add a "Documents" section to README.md covering:
+- [X] T042 [P] README (FR-021). Add a "Documents" section to README.md covering:
   - the supported types and the 25 MB limit, and how to change `MAX_UPLOAD_MB`
   - what each status means
   - every rejection and failure message from data-model.md
