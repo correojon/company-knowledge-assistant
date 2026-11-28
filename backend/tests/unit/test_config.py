@@ -33,6 +33,73 @@ def test_defaults_match_data_model() -> None:
     assert settings.config_file_loaded is False
 
 
+def test_document_settings_defaults() -> None:
+    settings = Settings()
+
+    assert settings.max_upload_mb == 25
+    assert settings.chunk_target_tokens == 500
+    assert settings.chunk_overlap_tokens == 50
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("max_upload_mb", 0),
+        ("max_upload_mb", 1025),
+        ("max_upload_mb", "lots"),
+        ("chunk_target_tokens", 49),
+        ("chunk_target_tokens", 8193),
+        ("chunk_overlap_tokens", -1),
+    ],
+)
+def test_document_settings_ranges(field: str, value: object) -> None:
+    lines = format_settings_errors(_errors(**{field: value}))
+
+    assert len(lines) == 1
+    assert lines[0].startswith(f"Invalid configuration: {field.upper()}: ")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("max_upload_mb", 1),
+        ("max_upload_mb", 1024),
+        ("chunk_target_tokens", 50),
+        ("chunk_target_tokens", 8192),
+        ("chunk_overlap_tokens", 0),
+    ],
+)
+def test_document_settings_range_bounds_are_valid(field: str, value: int) -> None:
+    # Overlap 0 keeps the overlap rule out of the way of the target's lower bound.
+    fields = {"chunk_overlap_tokens": 0, field: value}
+
+    assert getattr(Settings(**fields), field) == value
+
+
+def test_overlap_must_be_below_target(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CHUNK_OVERLAP_TOKENS", "500")
+
+    lines = format_settings_errors(_errors())
+
+    assert lines == [
+        "Invalid configuration: CHUNK_OVERLAP_TOKENS must be less than "
+        "CHUNK_TARGET_TOKENS."
+    ]
+
+
+def test_overlap_just_below_target_is_valid() -> None:
+    settings = Settings(chunk_target_tokens=100, chunk_overlap_tokens=99)
+
+    assert settings.chunk_overlap_tokens == 99
+
+
+def test_files_and_tmp_dirs_derive_from_data_dir(tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path / "store")
+
+    assert settings.files_dir == settings.data_dir / "files"
+    assert settings.tmp_dir == settings.data_dir / "tmp"
+
+
 def test_database_path_is_inside_data_dir(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path / "store")
 

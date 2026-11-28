@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=120, gt=0)
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     data_dir: Path = Path("./data")
+    max_upload_mb: int = Field(default=25, ge=1, le=1024)
+    chunk_target_tokens: int = Field(default=500, ge=50, le=8192)
+    chunk_overlap_tokens: int = Field(default=50, ge=0)
     config_file_loaded: bool = False
 
     @model_validator(mode="after")
@@ -96,9 +99,35 @@ class Settings(BaseSettings):
             )
         return self
 
+    @model_validator(mode="after")
+    def _overlap_below_target(self) -> Self:
+        if self.chunk_overlap_tokens >= self.chunk_target_tokens:
+            raise ValidationError.from_exception_data(
+                type(self).__name__,
+                [
+                    InitErrorDetails(
+                        type=PydanticCustomError(
+                            "overlap_not_below_target",
+                            "must be less than CHUNK_TARGET_TOKENS",
+                        ),
+                        loc=("chunk_overlap_tokens",),
+                        input=self.chunk_overlap_tokens,
+                    )
+                ],
+            )
+        return self
+
     @property
     def database_path(self) -> Path:
         return self.data_dir / DATABASE_FILENAME
+
+    @property
+    def files_dir(self) -> Path:
+        return self.data_dir / "files"
+
+    @property
+    def tmp_dir(self) -> Path:
+        return self.data_dir / "tmp"
 
 
 def _field_text(value: object) -> str:
@@ -144,6 +173,8 @@ def _format_error(error: ErrorDetails) -> str:
         case "required_for_provider":
             provider = error["ctx"]["provider"]
             return f"{prefix} {env_name} is required when LLM_PROVIDER={provider}."
+        case "overlap_not_below_target":
+            return f"{prefix} {env_name} {error['msg']}."
         case "http_url":
             return f"{prefix} {env_name}={error['input']!r} is not a valid http(s) URL."
         case _:

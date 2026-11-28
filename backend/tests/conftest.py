@@ -19,8 +19,8 @@ if TYPE_CHECKING:
 # the developer's shell never reach a test (test_isolation.py).
 pytest_plugins = ["pytester"]
 
-# Every key in contracts/configuration.md. Values inherited from the shell or from a
-# developer's environment must never reach a test.
+# Every key in the configuration contracts (Features 001 and 002). Values inherited
+# from the shell or from a developer's environment must never reach a test.
 CONFIG_KEYS = (
     "CONFIG_FILE_LOADED",
     "LLM_PROVIDER",
@@ -32,6 +32,9 @@ CONFIG_KEYS = (
     "LLM_TIMEOUT_SECONDS",
     "EMBEDDING_MODEL",
     "DATA_DIR",
+    "MAX_UPLOAD_MB",
+    "CHUNK_TARGET_TOKENS",
+    "CHUNK_OVERLAP_TOKENS",
     "BACKEND_PORT",
     "FRONTEND_PORT",
     "API_PROXY_TARGET",
