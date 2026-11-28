@@ -231,7 +231,7 @@ Web application, as in Feature 001:
   - There are no page marks.
 
   **Implement** backend/app/documents/parsers/docx.py with python-docx, walking `document.element.body` in order, replacing T012's stub.
-- [ ] T016 [US1] PDF parser: text, pages and bookmark headings (US1-1, FR-007, clarifications Q1 and Q4, research.md R8).
+- [X] T016 [US1] PDF parser: text, pages and bookmark headings (US1-1, FR-007, clarifications Q1 and Q4, research.md R8).
 
   **Test first**, in backend/tests/unit/test_parser_pdf.py:
   - `test_page_marks_follow_pages`.
