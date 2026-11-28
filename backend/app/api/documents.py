@@ -11,7 +11,6 @@ from typing import Annotated, Any
 from fastapi import (
     APIRouter,
     BackgroundTasks,
-    HTTPException,
     Request,
     Response,
     UploadFile,
@@ -23,7 +22,13 @@ from pydantic import AfterValidator, BaseModel, ConfigDict
 from app.api.deps import EngineDep, SessionDep, SettingsDep
 from app.config import Settings
 from app.documents import service
-from app.documents.errors import ApiErrorException, ErrorCode, too_large_message
+from app.documents.errors import (
+    EMPTY_FILE_MESSAGE,
+    UNSUPPORTED_TYPE_MESSAGE,
+    ApiErrorException,
+    ErrorCode,
+    too_large_message,
+)
 from app.documents.models import DocumentStatus, FailureCode, FileType
 from app.documents.sniff import sniff
 from app.documents.storage import (
@@ -164,6 +169,13 @@ def upload_document(
         )
     except FileTooLargeError:
         raise _too_large(settings) from None
+    if received.size_bytes == 0:
+        discard(received)
+        raise ApiErrorException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            ErrorCode.EMPTY_FILE,
+            EMPTY_FILE_MESSAGE,
+        )
     try:
         file_type = sniff(received.path, filename)
     except BaseException:
@@ -171,7 +183,11 @@ def upload_document(
         raise
     if file_type is None:
         discard(received)
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+        raise ApiErrorException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            ErrorCode.UNSUPPORTED_TYPE,
+            UNSUPPORTED_TYPE_MESSAGE,
+        )
     commit_file(received, settings.files_dir)
     document = service.create_document(session, received, filename, file_type)
     assert document.id is not None

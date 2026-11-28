@@ -343,7 +343,7 @@ Web application, as in Feature 001:
   - Helper `assert_nothing_stored()`: no rows, and `files/` and `tmp/` are empty. Use it in every rejection test.
 
   **Implement** the early check on `Content-Length` (limit + 1 MiB) and the `max_bytes` check in `receive_upload`. Both raise `ApiErrorException(413, too_large, …)` and discard the temp file.
-- [ ] T026 [US2] Empty and unsupported files (US2-2, US2-4, FR-004). **Test first**, in backend/tests/integration/test_documents_upload.py:
+- [X] T026 [US2] Empty and unsupported files (US2-2, US2-4, FR-004). **Test first**, in backend/tests/integration/test_documents_upload.py:
   - `test_empty_422`, with the exact message `The file is empty.`
   - `test_unsupported_415_lists_types`, for `.xlsx`, a PNG renamed `.pdf`, `.doc`, a `.doc` renamed `.docx` (`renamed_doc()`), and a NUL-containing `.txt`, with the exact message from data-model.md.
   - `test_missing_file_field_422_validation_error`.

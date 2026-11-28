@@ -21,6 +21,7 @@ from tests.fixtures.builders import (
     Paragraph,
     docx_file,
     markdown_file,
+    renamed_doc,
     text_file,
     text_pdf,
 )
@@ -284,3 +285,78 @@ def test_exactly_at_limit_accepted(
     assert response.json()["size_bytes"] == MIB
     assert (_files_dir(tmp_path) / hashlib.sha256(content).hexdigest()).exists()
     assert list(_tmp_dir(tmp_path).iterdir()) == []
+
+
+UNSUPPORTED_BODY = {
+    "code": "unsupported_type",
+    "message": (
+        "This file type is not supported. Supported types: PDF, DOCX, "
+        "Markdown (.md, .markdown), plain text (.txt)."
+    ),
+    "existing_document": None,
+}
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 32
+
+
+def test_empty_422(app_factory: AppFactory, tmp_path: Path, calls: Calls) -> None:
+    with TestClient(app_factory()) as client:
+        response = client.post(
+            "/api/documents", files={"file": ("empty.txt", b"", "text/plain")}
+        )
+        assert response.status_code == 422
+        assert response.json() == {
+            "code": "empty_file",
+            "message": "The file is empty.",
+            "existing_document": None,
+        }
+        assert_nothing_stored(client, tmp_path)
+    assert calls == []
+
+
+def _unsupported_content(kind: str, tmp_path: Path) -> tuple[str, bytes]:
+    if kind == "xlsx":
+        source = tmp_path / "source.docx"
+        docx_file(source, [Paragraph("A zip, but not a spreadsheet we read.")])
+        return "budget.xlsx", source.read_bytes()
+    if kind == "png_as_pdf":
+        return "scan.pdf", PNG_BYTES
+    if kind == "doc":
+        return "old.doc", renamed_doc(tmp_path / "source.doc").read_bytes()
+    if kind == "doc_as_docx":
+        return "old.docx", renamed_doc(tmp_path / "source.docx").read_bytes()
+    assert kind == "nul_txt"
+    return "binary.txt", b"Looks like text\x00but holds a NUL byte.\n"
+
+
+@pytest.mark.parametrize(
+    "kind", ["xlsx", "png_as_pdf", "doc", "doc_as_docx", "nul_txt"]
+)
+def test_unsupported_415_lists_types(
+    app_factory: AppFactory, tmp_path: Path, calls: Calls, kind: str
+) -> None:
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    filename, content = _unsupported_content(kind, sources)
+
+    with TestClient(app_factory()) as client:
+        response = client.post("/api/documents", files={"file": (filename, content)})
+        assert response.status_code == 415
+        assert response.json() == UNSUPPORTED_BODY
+        assert_nothing_stored(client, tmp_path)
+    assert calls == []
+
+
+def test_missing_file_field_422_validation_error(
+    app_factory: AppFactory, tmp_path: Path, calls: Calls
+) -> None:
+    with TestClient(app_factory()) as client:
+        response = client.post(
+            "/api/documents", files={"other": ("a.txt", b"Some words.\n")}
+        )
+        assert response.status_code == 422
+        body = response.json()
+        assert body["code"] == "validation_error"
+        assert "file" in body["message"]
+        assert body["existing_document"] is None
+        assert_nothing_stored(client, tmp_path)
+    assert calls == []
