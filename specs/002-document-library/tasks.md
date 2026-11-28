@@ -255,7 +255,7 @@ Web application, as in Feature 001:
   - `test_store_failure_cleans_tmp`: if the rename fails, nothing is left in `tmp/` or `files/`.
 
   **Implement** `receive_upload(stream, tmp_dir) -> Received` in backend/app/documents/storage.py. It copies 1 MiB chunks to `tmp/<uuid>` while hashing and counting, with an optional `max_bytes` that T025 uses. Also implement `commit_file(received, files_dir) -> Path`, an atomic `os.replace`, and `discard(received)`.
-- [ ] T019 [US1] Upload endpoint for valid files (US1-1, FR-003, SC-001, contracts/openapi-documents.yaml `uploadDocument` 202).
+- [X] T019 [US1] Upload endpoint for valid files (US1-1, FR-003, SC-001, contracts/openapi-documents.yaml `uploadDocument` 202).
 
   **Test first**, in backend/tests/integration/test_documents_upload.py:
   - `test_accepts_pdf_returns_202_pending`: the body is a `Document` with `status: pending`, `chunk_count: 0`, a sanitised `filename`, `file_type: pdf` and `uploaded_at` in UTC, and the file exists at `files/<sha256>`.

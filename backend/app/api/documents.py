@@ -7,11 +7,20 @@ The models mirror contracts/openapi-documents.yaml. They never carry the file's
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile, status
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
+from app.api.deps import EngineDep, SessionDep, SettingsDep
+from app.documents import service
 from app.documents.errors import ErrorCode
 from app.documents.models import DocumentStatus, FailureCode, FileType
+from app.documents.sniff import sniff
+from app.documents.storage import (
+    commit_file,
+    discard,
+    receive_upload,
+    sanitize_filename,
+)
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -78,3 +87,35 @@ class ApiError(BaseModel):
 
 
 router = APIRouter(prefix="/api")
+
+
+@router.post(
+    "/documents",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Upload one file; processing continues in the background",
+)
+def upload_document(
+    file: UploadFile,
+    background: BackgroundTasks,
+    session: SessionDep,
+    engine: EngineDep,
+    settings: SettingsDep,
+) -> Document:
+    """Store the file, insert a ``pending`` row, and schedule its processing."""
+    filename = sanitize_filename(file.filename or "")
+    received = receive_upload(file.file, settings.tmp_dir)
+    try:
+        file_type = sniff(received.path, filename)
+    except BaseException:
+        discard(received)
+        raise
+    if file_type is None:
+        discard(received)
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+    commit_file(received, settings.files_dir)
+    document = service.create_document(session, received, filename, file_type)
+    assert document.id is not None
+    background.add_task(
+        service.process_document, engine, settings, document.id, attempt=0
+    )
+    return Document.model_validate(document)

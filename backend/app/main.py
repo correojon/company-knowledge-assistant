@@ -81,6 +81,7 @@ def create_app(
                 app_state.engine.dispose()
 
     app = FastAPI(title="Knowledge Assistant", lifespan=lifespan)
+    app.state.settings = settings
     app.include_router(health_router)
     app.include_router(documents_router)
     app.add_exception_handler(ApiErrorException, _api_error_handler)
