@@ -369,17 +369,17 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - `test_shell_llm_vars_are_cleared`: set `OPENAI_COMPAT_API_KEY` in `os.environ` before the fixture runs, using `pytest`'s `pytester` or a subprocess run of pytest with that env. It is absent inside the test.
 
   **Implement** any missing isolation in backend/tests/conftest.py.
-- [ ] T041 [US3] CI test and lint coverage (FR-017) in .github/workflows/ci.yml:
+- [X] T041 [US3] CI test and lint coverage (FR-017) in .github/workflows/ci.yml:
   - `backend` job: `uv sync --frozen`, `uv run ruff check .` and `uv run pytest`.
   - `frontend` job: `node-version: 26`, `npm ci`, `npm run lint`, `npm test` and `npm run build`.
 
   No automated test: this is CI configuration. Verify by pushing the branch and seeing both jobs green.
-- [ ] T042 [US3] Contract drift job (US3-3, US3-4, FR-017, SC-006, research.md R10). Add a `contract` job to .github/workflows/ci.yml:
+- [X] T042 [US3] Contract drift job (US3-3, US3-4, FR-017, SC-006, research.md R10). Add a `contract` job to .github/workflows/ci.yml:
   - Set up uv and Node 26, then run `cd backend && uv sync --frozen`, `cd frontend && npm ci` and `npm run gen:api`.
   - Run `git diff --exit-code -- frontend/src/api`. On failure, print `API contract types are stale. Run: cd frontend && npm run gen:api, then commit the result.` and `exit 1`.
 
   Verify with quickstart V8 on a scratch branch: the job fails, then passes after regenerating.
-- [ ] T043 [US3] Container smoke job (US1-3 inside a container, the cross-origin edge case, FR-017, Constitution IV integration-boundary coverage). Add a `container` job to .github/workflows/ci.yml:
+- [X] T043 [US3] Container smoke job (US1-3 inside a container, the cross-origin edge case, FR-017, Constitution IV integration-boundary coverage). Add a `container` job to .github/workflows/ci.yml:
   - `docker compose up -d --build --wait --wait-timeout 300`. No `.env` is present, so this also exercises the built-in defaults from US1-6.
   - `curl -fsS localhost:8000/api/health`, then assert `status == "ok"`, `database.vector_search == "ok"` and a non-empty `vector_search_version`. Use `python3 -c` with `json`.
   - `curl -fsS localhost:5173/api/health` succeeds, which proves the frontend proxy reaches the backend.
