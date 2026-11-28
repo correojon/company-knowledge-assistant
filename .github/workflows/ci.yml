@@ -50,3 +50,27 @@ jobs:
             echo "API contract types are stale. Run: cd frontend && npm run gen:api, then commit the result."
             exit 1
           fi
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # No .env is present, so this also exercises the built-in defaults (US1-6).
+      - run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Backend reports a healthy store with vector search
+        run: |
+          curl -fsS localhost:8000/api/health | python3 -c '
+          import json, sys
+          report = json.load(sys.stdin)
+          assert report["status"] == "ok", report
+          assert report["database"]["vector_search"] == "ok", report
+          assert report["database"]["vector_search_version"], report
+          '
+      - name: Frontend proxies /api to the backend
+        run: curl -fsS localhost:5173/api/health
+      - name: Backend logs the missing .env notice
+        run: docker compose logs backend | grep "no .env file found"
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
