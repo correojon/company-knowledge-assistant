@@ -38,7 +38,7 @@ Web application, as in Feature 001:
 
 **Purpose**: Dependencies, settings and the data directory that every story uses
 
-- [ ] T001 Remove the unused dependencies `pymupdf4llm` and `beautifulsoup4` from backend/pyproject.toml (research.md R8, Constitution XI) with `cd backend && uv remove pymupdf4llm beautifulsoup4`, which also refreshes backend/uv.lock. Verify: `grep -rn "pymupdf4llm\|bs4" backend/app backend/tests backend/scripts` prints nothing, and `uv sync && uv run pytest && uv run ruff check .` pass.
+- [X] T001 Remove the unused dependencies `pymupdf4llm` and `beautifulsoup4` from backend/pyproject.toml (research.md R8, Constitution XI) with `cd backend && uv remove pymupdf4llm beautifulsoup4`, which also refreshes backend/uv.lock. Verify: `grep -rn "pymupdf4llm\|bs4" backend/app backend/tests backend/scripts` prints nothing, and `uv sync && uv run pytest && uv run ruff check .` pass.
 - [ ] T002 Add the three new settings (FR-005, FR-008, contracts/configuration.md, research.md R16), covering data-model.md Settings.max_upload_mb, Settings.chunk_target_tokens and Settings.chunk_overlap_tokens.
 
   **Test first**:
