@@ -164,9 +164,28 @@ cd frontend && npm ci && npm run dev
 
 ## Tests
 
+Run the checks from the repository root. They need uv and Node 26, but no Docker.
+
 ```bash
+# Backend: tests, then lint
 cd backend && uv run pytest && uv run ruff check .
+```
+
+```bash
+# Frontend: tests, lint, then the type check and production build
 cd frontend && npm test && npm run lint && npm run build
 ```
 
-No language model is needed to run the tests.
+The tests never need a language model, and never call one. Every backend test runs on the `fake` provider, which returns fixed canned replies, whatever `LLM_PROVIDER` says in your `.env` or your shell. Tests also ignore your `.env` and every setting exported in your shell, and each test gets its own empty data directory.
+
+A network guard blocks every outgoing connection during the backend tests. A test that tries to open one fails with `NetworkBlockedError`, which names the address it tried to reach. Tests of the Ollama and hosted providers use a mocked HTTP transport instead of a real server. The frontend tests mock `fetch`.
+
+### API types
+
+The frontend's TypeScript types for the backend API are generated from the backend's OpenAPI schema and committed in `frontend/src/api/`. After you change a backend response model, regenerate them and commit the result:
+
+```bash
+cd frontend && npm run gen:api
+```
+
+CI runs the same command and fails with `API contract types are stale` when the committed types do not match the backend. CI also runs the backend and frontend checks above, and starts the stack with `docker compose` to check that it becomes healthy.

@@ -387,7 +387,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - On failure, `docker compose logs`. Always, `docker compose down -v`.
 
   The default `LLM_PROVIDER=ollama` shows `llm.status: unavailable` in CI. That is expected: don't assert on it. Verify by pushing and seeing the job green.
-- [ ] T044 [US3] Write the README testing section (FR-018) in README.md: backend and frontend test, lint and build commands from contracts/configuration.md; that tests never need a model and always use the fake provider; the network guard; `npm run gen:api` and the CI contract check.
+- [X] T044 [US3] Write the README testing section (FR-018) in README.md: backend and frontend test, lint and build commands from contracts/configuration.md; that tests never need a model and always use the fake provider; the network guard; `npm run gen:api` and the CI contract check.
 
 **Checkpoint**: All user stories are independently functional.
 
