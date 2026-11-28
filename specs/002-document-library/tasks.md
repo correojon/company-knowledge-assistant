@@ -202,7 +202,7 @@ Web application, as in Feature 001:
 
 **Independent Test**: quickstart.md Q1 and Q2. Drop the four sample files at once. Each shows its own progress, is `pending` within 2 s and `ready` without a reload, and shows a piece count > 0.
 
-- [ ] T013 [P] [US1] Plain-text parser (US1-2, research.md R9, the cp1252 and BOM edge case).
+- [X] T013 [P] [US1] Plain-text parser (US1-2, research.md R9, the cp1252 and BOM edge case).
 
   **Test first**, in backend/tests/unit/test_parser_text.py:
   - UTF-8 gives one section with `heading=None` and empty `page_marks`.
