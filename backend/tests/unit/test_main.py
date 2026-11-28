@@ -63,3 +63,51 @@ def test_main_startup_error_exits_1(
     assert err[-1].startswith("Startup failed: data directory")
     assert err[-1].endswith("is not writable.")
     assert uvicorn_run.calls == []
+
+
+def test_invalid_config_exits_2(
+    uvicorn_run: UvicornSpy,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    startup_calls: list[object] = []
+    monkeypatch.setattr(
+        entry, "startup", lambda settings: startup_calls.append(settings)
+    )
+    monkeypatch.setenv("LLM_PROVIDER", "banana")
+
+    with pytest.raises(SystemExit) as exited:
+        entry.main()
+
+    assert exited.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.err.splitlines() == [
+        "Invalid configuration: LLM_PROVIDER='banana' is not allowed. "
+        "Allowed values: fake, ollama, openai_compat."
+    ]
+    assert "Traceback" not in captured.err
+    assert startup_calls == []
+    assert uvicorn_run.calls == []
+
+
+def test_invalid_config_prints_one_line_per_problem(
+    uvicorn_run: UvicornSpy,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compat")
+    monkeypatch.setenv("OPENAI_COMPAT_API_KEY", "sk-test-SECRET123")
+
+    with pytest.raises(SystemExit) as exited:
+        entry.main()
+
+    assert exited.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.err.splitlines() == [
+        "Invalid configuration: OPENAI_COMPAT_BASE_URL is required when "
+        "LLM_PROVIDER=openai_compat.",
+        "Invalid configuration: OPENAI_COMPAT_MODEL is required when "
+        "LLM_PROVIDER=openai_compat.",
+    ]
+    assert "SECRET123" not in captured.out + captured.err
+    assert uvicorn_run.calls == []

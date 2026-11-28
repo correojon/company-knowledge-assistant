@@ -283,7 +283,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - The output never contains a key value.
 
   **Implement** a `model_validator(mode="after")` and `format_settings_errors(exc) -> list[str]`, which maps field names to upper-case env names, in backend/app/config.py.
-- [ ] T028 [US2] Exit code 2 on bad configuration (US2-5, FR-011). **Test first**, in backend/tests/unit/test_main.py, `test_invalid_config_exits_2`: with `LLM_PROVIDER=banana`, `main()` raises `SystemExit(2)`, stderr contains the allowed-values line, and `uvicorn.run` and `startup` are not called. **Implement**: catch `ValidationError` from `load_settings()` in backend/app/__main__.py, print each `format_settings_errors` line to stderr and exit 2.
+- [X] T028 [US2] Exit code 2 on bad configuration (US2-5, FR-011). **Test first**, in backend/tests/unit/test_main.py, `test_invalid_config_exits_2`: with `LLM_PROVIDER=banana`, `main()` raises `SystemExit(2)`, stderr contains the allowed-values line, and `uvicorn.run` and `startup` are not called. **Implement**: catch `ValidationError` from `load_settings()` in backend/app/__main__.py, print each `format_settings_errors` line to stderr and exit 2.
 - [ ] T029 [US2] `OllamaProvider.complete` and `stream` (US2-2, FR-010, contracts/llm-provider.md wire formats and rule 1). **Test first**, in backend/tests/integration/test_ollama_provider.py, using `MockTransport`:
   - `POST /api/chat` sends `model`, `messages`, `stream: false` and `options.temperature`, plus `options.num_predict` only when `max_tokens` is set.
   - The text is parsed from `message.content` into a `Completion(provider="ollama")`.
