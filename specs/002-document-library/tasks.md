@@ -469,7 +469,7 @@ Web application, as in Feature 001:
 
   Verify by review against research.md.
 - [X] T040 Complete the contract test (FR-020, Constitution IX). **Test first**, by extending backend/tests/contract/test_documents_contract.py: every path and method in contracts/openapi-documents.yaml exists in the generated schema with the same `operationId`, and each documented status code (202, 204, 404, 409, 413, 415, 422) appears in the generated responses. Add `responses=` declarations to the routes in backend/app/api/documents.py until it passes. Then run `npm run gen:api` and commit if anything changed.
-- [ ] T041 [P] Demo samples (quickstart.md prerequisites). Add backend/scripts/make_samples.py, which writes these to samples/:
+- [X] T041 [P] Demo samples (quickstart.md prerequisites). Add backend/scripts/make_samples.py, which writes these to samples/:
   - `pump-manual.pdf`: about 6 pages, bookmarks, a sentence crossing a page break, the identifier `E-4021`
   - `onboarding.docx`: headings and a table
   - `release-notes.md`
