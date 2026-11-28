@@ -38,4 +38,11 @@ def test_ollama_is_built_without_contacting_the_server() -> None:
 
 def test_openai_compat_is_not_mapped_yet() -> None:
     with pytest.raises(NotImplementedError, match="T032"):
-        build_provider(Settings(llm_provider="openai_compat"))
+        build_provider(
+            Settings(
+                llm_provider="openai_compat",
+                openai_compat_base_url="https://api.example.com/v1",
+                openai_compat_api_key="sk-test",
+                openai_compat_model="some-model",
+            )
+        )

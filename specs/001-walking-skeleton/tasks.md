@@ -271,7 +271,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
 
 **Independent Test**: quickstart V5 (steps a–g plus the secret check) and V6.
 
-- [ ] T027 [US2] Cross-field provider validation and readable errors (US2-5, FR-011, contracts/configuration.md "Startup errors" rows with exit code 2). This narrows data-model.md Settings.ollama_model, Settings.openai_compat_base_url, Settings.openai_compat_api_key and Settings.openai_compat_model to "required for the selected provider". It also covers Settings.llm_provider and Settings.ollama_base_url.
+- [X] T027 [US2] Cross-field provider validation and readable errors (US2-5, FR-011, contracts/configuration.md "Startup errors" rows with exit code 2). This narrows data-model.md Settings.ollama_model, Settings.openai_compat_base_url, Settings.openai_compat_api_key and Settings.openai_compat_model to "required for the selected provider". It also covers Settings.llm_provider and Settings.ollama_base_url.
 
   **Test first**, in backend/tests/unit/test_config.py:
   - With `openai_compat`, each missing field among base URL, model and key raises a separate error.
