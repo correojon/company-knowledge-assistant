@@ -18,6 +18,9 @@ This runbook proves the acceptance scenarios end to end in the running app. Unit
   - `printf '' > /tmp/empty.txt`
   - `head -c 27262976 /dev/urandom > /tmp/big.pdf` (26 MB)
   - `cp frontend/public/favicon.svg /tmp/fake.pdf`
+  - A large text PDF for Q5.4 and Q6 (2500 pages, about 20 MB; building it takes about 3 minutes, and processing it about 5 s):
+    `cd backend && uv run python -c "from pathlib import Path; from tests.fixtures.builders import long_pdf; long_pdf(Path('/tmp/large.pdf'), pages=2500)"`
+    The samples process in well under a second, too fast to act on while they show **processing**.
 
 ## Q1. Upload several files and watch them become ready (US1-1 to US1-4, SC-001, SC-002, SC-008)
 
@@ -80,7 +83,7 @@ Upload `scanned-page.pdf`. Expected: it ends as **failed** with `no extractable 
    - It disappears from the library.
    - `docker compose exec backend sh -c 'ls /data/files | wc -l'` drops by one.
    - Uploading `glossary.txt` again is accepted (not reported as a duplicate).
-4. **Delete during processing.** Upload a large text PDF and delete it while it shows **processing**. Expected: it does not come back once processing would have finished, and no pieces remain for it:
+4. **Delete during processing.** Upload `/tmp/large.pdf` and delete it while it shows **processing** (you have about 5 s, so open its details as soon as it appears). Expected: it does not come back once processing would have finished, and no pieces remain for it:
 
    ```bash
    curl -s localhost:8000/api/documents                       # not listed
@@ -89,12 +92,17 @@ Upload `scanned-page.pdf`. Expected: it ends as **failed** with `no extractable 
 
 ## Q6. Restart during processing (FR-011)
 
-Upload a large PDF and run `docker compose restart backend` while it is **processing**. Expected: after the restart it shows **failed** with `processing was interrupted`. Re-process brings it to ready.
+Upload `/tmp/large.pdf` and run `docker compose restart backend` while it is **processing**. Its processing takes only about 5 s, so start both from the terminal (if `large.pdf` is already in the library, delete it first):
+
+```bash
+curl -s -o /dev/null -F file=@/tmp/large.pdf localhost:8000/api/documents && docker compose restart backend
+```
+ Expected: after the restart it shows **failed** with `processing was interrupted`. Re-process brings it to ready.
 
 ## Q7. Configuration (FR-005, FR-008)
 
-1. Set `MAX_UPLOAD_MB=1` in `.env` and run `docker compose up -d backend`. Upload `pump-manual.pdf` (> 1 MB) under a new name. Expected: `The file is larger than the 1 MB limit.`
-2. Set `CHUNK_OVERLAP_TOKENS=500`. Expected: the backend refuses to start with `Invalid configuration: CHUNK_OVERLAP_TOKENS must be less than CHUNK_TARGET_TOKENS.`
+1. Set `MAX_UPLOAD_MB=1` in `.env` and run `docker compose up -d backend`. Upload `/tmp/big.pdf` (the samples are all well under 1 MB). Expected: `The file is larger than the 1 MB limit.` Set `MAX_UPLOAD_MB` back to `25` afterwards.
+2. Set `CHUNK_OVERLAP_TOKENS=500` and run `docker compose up -d backend`. Expected: the backend refuses to start (`docker compose logs backend` shows `Invalid configuration: CHUNK_OVERLAP_TOKENS must be less than CHUNK_TARGET_TOKENS.`, and the container exits with code 2). Set it back to `50` and run `docker compose up -d`.
 
 ## Q8. Automated checks (Constitution IV, IX)
 
