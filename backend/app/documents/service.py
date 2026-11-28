@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import Engine, Update, delete, insert, select, update
-from sqlmodel import Session
+from sqlmodel import Session, col
 
 from app.config import Settings
 from app.documents.chunking import ChunkDraft, chunk
@@ -46,6 +46,14 @@ def create_document(
     session.commit()
     session.refresh(document)
     return document
+
+
+def list_documents(session: Session) -> list[Document]:
+    """Every document in library order: newest upload first, then highest id."""
+    statement = select(Document).order_by(
+        col(Document.uploaded_at).desc(), col(Document.id).desc()
+    )
+    return list(session.scalars(statement))
 
 
 @dataclass(frozen=True)

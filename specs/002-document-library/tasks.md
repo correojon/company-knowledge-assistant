@@ -286,7 +286,7 @@ Web application, as in Feature 001:
   - `ParseError` → its failure code; any other exception → `unreadable`
   - logs that hold only the id, type, status, piece count, duration and code
   - it never raises
-- [ ] T021 [US1] List documents (US1-4, FR-013, contracts/openapi-documents.yaml `listDocuments`). **Test first**, in backend/tests/integration/test_documents_library.py:
+- [X] T021 [US1] List documents (US1-4, FR-013, contracts/openapi-documents.yaml `listDocuments`). **Test first**, in backend/tests/integration/test_documents_library.py:
   - `test_list_newest_first_with_fields`: three uploads come back in reverse order with every `Document` field, and ties on `uploaded_at` are broken by `id DESC`.
   - `test_list_empty`.
 

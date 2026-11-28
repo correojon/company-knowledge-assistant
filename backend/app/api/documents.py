@@ -89,9 +89,22 @@ class ApiError(BaseModel):
 router = APIRouter(prefix="/api")
 
 
+@router.get(
+    "/documents",
+    operation_id="listDocuments",
+    summary="Every document in the library, newest first",
+)
+def list_documents(session: SessionDep) -> DocumentList:
+    """Every document, newest upload first; the id breaks ties (FR-013)."""
+    return DocumentList(
+        items=[Document.model_validate(d) for d in service.list_documents(session)]
+    )
+
+
 @router.post(
     "/documents",
     status_code=status.HTTP_202_ACCEPTED,
+    operation_id="uploadDocument",
     summary="Upload one file; processing continues in the background",
 )
 def upload_document(
