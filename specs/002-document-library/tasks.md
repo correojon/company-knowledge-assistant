@@ -100,7 +100,7 @@ Web application, as in Feature 001:
   - `ErrorCode` (`duplicate`, `too_large`, `unsupported_type`, `empty_file`, `already_processing`, `not_found`, `validation_error`)
   - the message builders
   - `ApiErrorException(status_code, code, message, existing_document=None)`
-- [ ] T007 Wire models, error handling and the router (contracts/openapi-documents.yaml `components.schemas`; data-model.md "Wire models"; FR-020).
+- [X] T007 Wire models, error handling and the router (contracts/openapi-documents.yaml `components.schemas`; data-model.md "Wire models"; FR-020).
 
   **Test first**:
   - backend/tests/contract/test_documents_contract.py, written the same way as test_health_contract.py:

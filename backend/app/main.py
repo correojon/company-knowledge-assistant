@@ -4,12 +4,18 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import Engine
 
+from app.api.documents import ApiError
+from app.api.documents import router as documents_router
 from app.api.health import router as health_router
 from app.config import Settings
 from app.db import create_db_engine, migrate, prepare_data_dir, vector_smoke_check
+from app.documents.errors import ApiErrorException, ErrorCode
 from app.llm.base import AvailabilityCache, LLMProvider
 from app.llm.factory import build_provider
 
@@ -76,4 +82,50 @@ def create_app(
 
     app = FastAPI(title="Knowledge Assistant", lifespan=lifespan)
     app.include_router(health_router)
+    app.include_router(documents_router)
+    app.add_exception_handler(ApiErrorException, _api_error_handler)
+    app.add_exception_handler(RequestValidationError, _validation_error_handler)
     return app
+
+
+DOCUMENTS_PATH = "/api/documents"
+_LOCATIONS = {"body", "query", "path", "header", "cookie"}
+
+
+def _api_error_response(
+    status_code: int, code: ErrorCode, message: str, existing_document: object = None
+) -> JSONResponse:
+    body = ApiError.model_validate(
+        {"code": code, "message": message, "existing_document": existing_document}
+    )
+    return JSONResponse(status_code=status_code, content=body.model_dump(mode="json"))
+
+
+async def _api_error_handler(_request: Request, exc: Exception) -> Response:
+    assert isinstance(exc, ApiErrorException)
+    return _api_error_response(
+        exc.status_code, exc.code, exc.message, exc.existing_document
+    )
+
+
+def _validation_message(exc: RequestValidationError) -> str:
+    """``field: reason`` per error, joined with ``; ``."""
+    parts = []
+    for error in exc.errors():
+        loc = [str(part) for part in error.get("loc", ())]
+        if loc and loc[0] in _LOCATIONS:
+            loc = loc[1:]
+        field = ".".join(loc)
+        parts.append(f"{field}: {error['msg']}" if field else error["msg"])
+    return "; ".join(parts)
+
+
+async def _validation_error_handler(request: Request, exc: Exception) -> Response:
+    """Only document routes use ``ApiError``; other routes keep FastAPI's shape."""
+    assert isinstance(exc, RequestValidationError)
+    path = request.url.path
+    if path != DOCUMENTS_PATH and not path.startswith(DOCUMENTS_PATH + "/"):
+        return await request_validation_exception_handler(request, exc)
+    return _api_error_response(
+        422, ErrorCode.VALIDATION_ERROR, _validation_message(exc)
+    )

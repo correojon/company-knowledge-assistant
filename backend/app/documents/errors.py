@@ -5,8 +5,12 @@ Messages are fixed strings so that no document content reaches the UI or the log
 """
 
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from app.documents.models import DocumentStatus, FailureCode
+
+if TYPE_CHECKING:
+    from app.api.documents import DocumentRef
 
 FAILURE_MESSAGES: dict[FailureCode, str] = {
     FailureCode.NO_EXTRACTABLE_TEXT: "no extractable text",
@@ -56,7 +60,7 @@ class ApiErrorException(Exception):
         status_code: int,
         code: ErrorCode,
         message: str,
-        existing_document: object | None = None,
+        existing_document: "DocumentRef | None" = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
