@@ -1,6 +1,8 @@
 """``POST /api/documents`` (contracts/openapi-documents.yaml ``uploadDocument``)."""
 
+import asyncio
 import hashlib
+import json
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -10,8 +12,10 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlmodel import Session, select
 
 from app.documents import service
+from app.documents.models import Document
 from tests.fixtures.builders import (
     Heading,
     Paragraph,
@@ -166,3 +170,117 @@ def test_upload_acknowledged_within_2s(app_factory: AppFactory, calls: Calls) ->
     assert response.status_code == 202
     assert response.json()["size_bytes"] == size
     assert elapsed < 2.0, f"upload took {elapsed:.2f} s"
+
+
+MIB = 1024 * 1024
+TOO_LARGE_BODY = {
+    "code": "too_large",
+    "message": "The file is larger than the 1 MB limit.",
+    "existing_document": None,
+}
+
+
+def assert_nothing_stored(client: TestClient, tmp_path: Path) -> None:
+    """No document rows, and both ``files/`` and ``tmp/`` are empty."""
+    with Session(client.app.state.app_state.engine) as session:  # type: ignore[attr-defined]
+        assert session.exec(select(Document)).all() == []
+    assert list(_files_dir(tmp_path).iterdir()) == []
+    assert list(_tmp_dir(tmp_path).iterdir()) == []
+
+
+def _multipart(filename: str, content: bytes) -> tuple[bytes, str]:
+    boundary = "upload-boundary-7f3a"
+    head = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+        "Content-Type: text/plain\r\n\r\n"
+    ).encode()
+    tail = f"\r\n--{boundary}--\r\n".encode()
+    return head + content + tail, f"multipart/form-data; boundary={boundary}"
+
+
+def test_too_large_by_content_length_413(
+    app_factory: AppFactory, tmp_path: Path, calls: Calls
+) -> None:
+    body, content_type = _multipart("big.txt", b"x" * (2 * MIB + 1))
+    app = app_factory(max_upload_mb=1)
+    receive_calls = 0
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        nonlocal receive_calls
+        receive_calls += 1
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/documents",
+        "raw_path": b"/api/documents",
+        "root_path": "",
+        "query_string": b"",
+        "headers": [
+            (b"host", b"testserver"),
+            (b"content-type", content_type.encode()),
+            (b"content-length", str(len(body)).encode()),
+        ],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+    }
+
+    with TestClient(app) as client:
+        asyncio.run(app(scope, receive, send))
+        assert_nothing_stored(client, tmp_path)
+
+    assert receive_calls == 0
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    assert start["status"] == 413
+    payload = b"".join(
+        m.get("body", b"") for m in sent if m["type"] == "http.response.body"
+    )
+    assert json.loads(payload) == TOO_LARGE_BODY
+    assert calls == []
+
+
+def test_too_large_streamed_413(
+    app_factory: AppFactory, tmp_path: Path, calls: Calls
+) -> None:
+    body, content_type = _multipart("big.txt", b"x" * (MIB + 1))
+
+    def chunks() -> Any:
+        for start in range(0, len(body), 64 * 1024):
+            yield body[start : start + 64 * 1024]
+
+    with TestClient(app_factory(max_upload_mb=1)) as client:
+        response = client.post(
+            "/api/documents",
+            content=chunks(),
+            headers={"Content-Type": content_type},
+        )
+        assert "content-length" not in {k.lower() for k in response.request.headers}
+        assert response.status_code == 413
+        assert response.json() == TOO_LARGE_BODY
+        assert_nothing_stored(client, tmp_path)
+    assert calls == []
+
+
+def test_exactly_at_limit_accepted(
+    app_factory: AppFactory, tmp_path: Path, calls: Calls
+) -> None:
+    content = b"x" * (MIB - 1) + b"\n"
+
+    with TestClient(app_factory(max_upload_mb=1)) as client:
+        response = client.post(
+            "/api/documents", files={"file": ("limit.txt", content, "text/plain")}
+        )
+
+    assert response.status_code == 202
+    assert response.json()["size_bytes"] == MIB
+    assert (_files_dir(tmp_path) / hashlib.sha256(content).hexdigest()).exists()
+    assert list(_tmp_dir(tmp_path).iterdir()) == []

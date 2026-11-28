@@ -4,18 +4,30 @@ The models mirror contracts/openapi-documents.yaml. They never carry the file's
 ``sha256``, the ``attempt`` counter or a stored path.
 """
 
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi.routing import APIRoute
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from app.api.deps import EngineDep, SessionDep, SettingsDep
+from app.config import Settings
 from app.documents import service
-from app.documents.errors import ErrorCode
+from app.documents.errors import ApiErrorException, ErrorCode, too_large_message
 from app.documents.models import DocumentStatus, FailureCode, FileType
 from app.documents.sniff import sniff
 from app.documents.storage import (
+    FileTooLargeError,
     commit_file,
     discard,
     receive_upload,
@@ -88,6 +100,42 @@ class ApiError(BaseModel):
 
 router = APIRouter(prefix="/api")
 
+MIB = 1024 * 1024
+# Allowance for the multipart framing around the file part (research.md R2).
+MULTIPART_ALLOWANCE_BYTES = MIB
+
+
+def _too_large(settings: Settings) -> ApiErrorException:
+    return ApiErrorException(
+        status.HTTP_413_CONTENT_TOO_LARGE,
+        ErrorCode.TOO_LARGE,
+        too_large_message(settings.max_upload_mb),
+    )
+
+
+def _reject_oversized_request(request: Request) -> None:
+    """Refuse a declared ``Content-Length`` over the limit plus the allowance."""
+    settings: Settings = request.app.state.settings
+    try:
+        declared = int(request.headers.get("content-length", ""))
+    except ValueError:
+        return  # Not trustworthy; the streamed count in receive_upload decides.
+    if declared > settings.max_upload_mb * MIB + MULTIPART_ALLOWANCE_BYTES:
+        raise _too_large(settings)
+
+
+class _SizeCheckedRoute(APIRoute):
+    """Checks ``Content-Length`` before FastAPI reads and parses the body."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def checked(request: Request) -> Response:
+            _reject_oversized_request(request)
+            return await handler(request)
+
+        return checked
+
 
 @router.get(
     "/documents",
@@ -101,18 +149,6 @@ def list_documents(session: SessionDep) -> DocumentList:
     )
 
 
-@router.post(
-    "/documents",
-    status_code=status.HTTP_202_ACCEPTED,
-    operation_id="uploadDocument",
-    summary="Upload one file; processing continues in the background",
-    responses={
-        status.HTTP_409_CONFLICT: {"model": ApiError},
-        status.HTTP_413_CONTENT_TOO_LARGE: {"model": ApiError},
-        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {"model": ApiError},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ApiError},
-    },
-)
 def upload_document(
     file: UploadFile,
     background: BackgroundTasks,
@@ -122,7 +158,12 @@ def upload_document(
 ) -> Document:
     """Store the file, insert a ``pending`` row, and schedule its processing."""
     filename = sanitize_filename(file.filename or "")
-    received = receive_upload(file.file, settings.tmp_dir)
+    try:
+        received = receive_upload(
+            file.file, settings.tmp_dir, max_bytes=settings.max_upload_mb * MIB
+        )
+    except FileTooLargeError:
+        raise _too_large(settings) from None
     try:
         file_type = sniff(received.path, filename)
     except BaseException:
@@ -138,3 +179,20 @@ def upload_document(
         service.process_document, engine, settings, document.id, attempt=0
     )
     return Document.model_validate(document)
+
+
+router.add_api_route(
+    "/documents",
+    upload_document,
+    methods=["POST"],
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="uploadDocument",
+    summary="Upload one file; processing continues in the background",
+    responses={
+        status.HTTP_409_CONFLICT: {"model": ApiError},
+        status.HTTP_413_CONTENT_TOO_LARGE: {"model": ApiError},
+        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {"model": ApiError},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ApiError},
+    },
+    route_class_override=_SizeCheckedRoute,
+)

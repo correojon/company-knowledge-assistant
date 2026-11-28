@@ -333,7 +333,7 @@ Web application, as in Feature 001:
 
 **Independent Test**: quickstart.md Q3 and Q4. Each rejected upload shows its message, leaves no row and no file behind, and the image-only PDF ends `failed` with "no extractable text".
 
-- [ ] T025 [US2] Size limit (US2-3, FR-004, FR-005, research.md R2).
+- [X] T025 [US2] Size limit (US2-3, FR-004, FR-005, research.md R2).
 
   **Test first**, in backend/tests/integration/test_documents_upload.py, with `max_upload_mb=1`:
   - `test_too_large_by_content_length_413`: the header is checked before the body is read.
