@@ -4,6 +4,7 @@ from app.config import Settings
 from app.llm.base import LLMProvider
 from app.llm.fake import FakeProvider
 from app.llm.ollama import OllamaProvider
+from app.llm.openai_compat import OpenAICompatProvider
 
 
 def build_provider(settings: Settings) -> LLMProvider:
@@ -21,4 +22,9 @@ def build_provider(settings: Settings) -> LLMProvider:
                 timeout_seconds=settings.llm_timeout_seconds,
             )
         case "openai_compat":
-            raise NotImplementedError("the openai_compat provider arrives in T032")
+            return OpenAICompatProvider(
+                base_url=settings.openai_compat_base_url,
+                api_key=settings.openai_compat_api_key,
+                model=settings.openai_compat_model,
+                timeout_seconds=settings.llm_timeout_seconds,
+            )
