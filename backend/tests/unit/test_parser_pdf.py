@@ -7,15 +7,19 @@ from app.documents.chunking import split_sentences
 from app.documents.parsers import ParseResult, Section
 from app.documents.parsers import pdf as pdf_parser
 from tests.fixtures import builders
-from tests.fixtures.builders import TocEntry
+from tests.fixtures.builders import HeadingStyle, TocEntry
 
 
 def _parse(
     tmp_path: Path,
     pages: Sequence[str | Sequence[str]],
     toc: Sequence[TocEntry] | None = None,
+    heading_style: HeadingStyle = None,
 ) -> ParseResult:
-    return pdf_parser.parse(builders.text_pdf(tmp_path / "doc.pdf", pages, toc=toc))
+    path = builders.text_pdf(
+        tmp_path / "doc.pdf", pages, toc=toc, heading_style=heading_style
+    )
+    return pdf_parser.parse(path)
 
 
 def test_page_marks_follow_pages(tmp_path: Path) -> None:
@@ -117,5 +121,98 @@ def test_image_pages_skipped(tmp_path: Path) -> None:
             heading=None,
             text=first + "Text on the third page.",
             page_marks=((0, 1), (len(first), 3)),
+        ),
+    )
+
+
+def test_larger_font_lines_are_headings(tmp_path: Path) -> None:
+    result = _parse(
+        tmp_path,
+        [
+            ["Cover text.", "# Introduction", "Intro body."],
+            ["# Maintenance", "Check the pump.", "Then log it."],
+        ],
+        heading_style="large",
+    )
+
+    assert result.sections == (
+        Section(heading=None, text="Cover text.", page_marks=((0, 1),)),
+        Section(heading="Introduction", text="Intro body.", page_marks=((0, 1),)),
+        Section(
+            heading="Maintenance",
+            text="Check the pump.\n\nThen log it.",
+            page_marks=((0, 2),),
+        ),
+    )
+
+
+def test_larger_font_threshold_is_115_percent_of_body() -> None:
+    body = 10.0
+    assert pdf_parser._is_heading(pdf_parser._Line("Title", 11.5, False), 1, body)
+    assert not pdf_parser._is_heading(pdf_parser._Line("Title", 11.4, False), 1, body)
+
+
+def test_all_bold_short_block_is_heading(tmp_path: Path) -> None:
+    result = _parse(
+        tmp_path,
+        [["Cover text.", "# Safety notes", "Wear gloves."]],
+        heading_style="bold",
+    )
+
+    assert result.sections == (
+        Section(heading=None, text="Cover text.", page_marks=((0, 1),)),
+        Section(heading="Safety notes", text="Wear gloves.", page_marks=((0, 1),)),
+    )
+
+
+def test_bold_line_inside_a_longer_block_is_not_heading() -> None:
+    line = pdf_parser._Line("Safety notes", 10.0, True)
+    assert pdf_parser._is_heading(line, 1, 10.0)
+    assert not pdf_parser._is_heading(line, 2, 10.0)
+
+
+def test_long_line_is_not_heading() -> None:
+    long_text = "x" * 121
+    assert not pdf_parser._is_heading(pdf_parser._Line(long_text, 20.0, True), 1, 10.0)
+    assert pdf_parser._is_heading(pdf_parser._Line("x" * 120, 20.0, True), 1, 10.0)
+
+
+def test_line_ending_in_period_is_not_heading(tmp_path: Path) -> None:
+    for style in ("large", "bold"):
+        result = _parse(
+            tmp_path,
+            [["Cover text.", "# A standout sentence.", "Body text."]],
+            heading_style=style,
+        )
+
+        assert [s.heading for s in result.sections] == [None]
+        assert "A standout sentence." in result.sections[0].text
+
+
+def test_no_bookmarks_no_standouts_gives_no_heading(tmp_path: Path) -> None:
+    result = _parse(
+        tmp_path,
+        [["Cover text.", "# Introduction", "Intro body."], ["# Maintenance", "More."]],
+    )
+
+    assert [s.heading for s in result.sections] == [None]
+    assert "Introduction" in result.sections[0].text
+    assert "Maintenance" in result.sections[0].text
+
+
+def test_bookmarks_take_precedence_over_fonts(tmp_path: Path) -> None:
+    result = _parse(
+        tmp_path,
+        [["Cover text.", "# Introduction", "Intro body.", "# Not bookmarked", "More."]],
+        toc=[(1, "Introduction", 1)],
+        heading_style="large",
+    )
+
+    assert result.sections == (
+        Section(heading=None, text="Cover text.", page_marks=((0, 1),)),
+        Section(
+            heading="Introduction",
+            text="Intro body.\n\nNot bookmarked\n\nMore.",
+            page_marks=((0, 1),),
         ),
     )

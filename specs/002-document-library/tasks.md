@@ -242,7 +242,7 @@ Web application, as in Feature 001:
   - `test_image_pages_skipped`: a mixed PDF gives sections only from its text pages.
 
   **Implement** backend/app/documents/parsers/pdf.py with PyMuPDF: `get_text("dict", sort=True)`, block joining across pages, and `get_toc()` mapping, replacing T012's stub.
-- [ ] T017 [US1] PDF parser: headings without bookmarks (clarification Q1, research.md R8). **Test first**, in backend/tests/unit/test_parser_pdf.py:
+- [X] T017 [US1] PDF parser: headings without bookmarks (clarification Q1, research.md R8). **Test first**, in backend/tests/unit/test_parser_pdf.py:
   - `test_larger_font_lines_are_headings`: 1.15 × the body size or more.
   - `test_all_bold_short_block_is_heading`.
   - `test_line_ending_in_period_is_not_heading`.

@@ -1,5 +1,6 @@
 """PDF parser (research.md R8)."""
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,9 @@ _BLOCK_SEPARATOR = "\n\n"
 _PAGE_JOIN = " "
 _SENTENCE_ENDS = ".!?"
 _CLOSERS = "\"')]”’"
+_HEADING_MAX_CHARS = 120
+_HEADING_SIZE_RATIO = 1.15
+_SIZE_PRECISION = 1  # decimals kept when comparing font sizes
 
 
 @dataclass(frozen=True)
@@ -45,7 +49,7 @@ def parse(path: Path) -> ParseResult:
         pages = [_read_page(number, page) for number, page in enumerate(doc, 1)]
         toc = doc.get_toc()
 
-    headings = _bookmark_positions(pages, toc)
+    headings = _bookmark_positions(pages, toc) if toc else _font_positions(pages)
     return ParseResult(sections=_sections(pages, headings), page_count=page_count)
 
 
@@ -97,6 +101,40 @@ def _bookmark_positions(
             positions[(page_number, *found)] = title
             cursors[page_number] = (found[0], found[1] + 1)
     return positions
+
+
+def _font_positions(pages: Sequence[_Page]) -> dict[_Position, str]:
+    """Without bookmarks, lines that stand out from the body text are headings."""
+    body_size = _body_size(pages)
+    if body_size is None:
+        return {}
+    return {
+        (page.number, block_index, line_index): line.text
+        for page in pages
+        for block_index, block in enumerate(page.blocks)
+        for line_index, line in enumerate(block.lines)
+        if _is_heading(line, len(block.lines), body_size)
+    }
+
+
+def _body_size(pages: Sequence[_Page]) -> float | None:
+    """The font size that covers the most characters (the smaller one on a tie)."""
+    chars: Counter[float] = Counter()
+    for page in pages:
+        for block in page.blocks:
+            for line in block.lines:
+                chars[round(line.size, _SIZE_PRECISION)] += len(line.text)
+    if not chars:
+        return None
+    return max(chars, key=lambda size: (chars[size], -size))
+
+
+def _is_heading(line: _Line, block_lines: int, body_size: float) -> bool:
+    if len(line.text) > _HEADING_MAX_CHARS or line.text.endswith("."):
+        return False
+    size = round(line.size, _SIZE_PRECISION)
+    larger = size >= round(body_size * _HEADING_SIZE_RATIO, _SIZE_PRECISION)
+    return larger or (line.bold and block_lines == 1)
 
 
 def _find_line(
