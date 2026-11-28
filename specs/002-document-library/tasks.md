@@ -222,7 +222,7 @@ Web application, as in Feature 001:
   - The same encoding fallback as T013 applies.
 
   **Implement** backend/app/documents/parsers/markdown.py with `markdown_it.MarkdownIt("commonmark")`, using token `.map` line ranges, replacing T012's stub.
-- [ ] T015 [P] [US1] DOCX parser (US1-2, FR-007, research.md R9).
+- [X] T015 [P] [US1] DOCX parser (US1-2, FR-007, research.md R9).
 
   **Test first**, in backend/tests/unit/test_parser_docx.py:
   - `Title` and `Heading 1`–`Heading 3` paragraphs start sections.
