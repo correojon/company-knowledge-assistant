@@ -29,7 +29,108 @@ All settings live in `.env`, and [.env.example](.env.example) explains each one.
 
 After editing `.env`, restart the stack with `docker compose up -d`.
 
+`.env` is git-ignored, so your settings and API keys stay on your machine. The backend never writes an API key to its logs, its error messages or the health endpoint.
+
+## Choosing a language model
+
+`LLM_PROVIDER` in `.env` picks where answers come from. The badge in the web interface shows the active provider and model, and whether the model is available. An unavailable model never makes the backend unhealthy.
+
+| `LLM_PROVIDER` | What it uses | Needs |
+|---|---|---|
+| `ollama` (default) | A local model served by [Ollama](https://ollama.com) | Ollama running, with `OLLAMA_MODEL` pulled |
+| `openai_compat` | A hosted model behind an OpenAI-compatible API | A base URL, an API key and a model name |
+| `fake` | Fixed canned replies, no model at all | Nothing |
+
+After changing `.env`, restart: `docker compose up -d`, or stop and start `uv run python -m app` when you run without Docker.
+
+### Local model with Ollama (default)
+
+Install Ollama on your machine, then download the default model:
+
+```bash
+ollama pull llama3.2:3b
+```
+
+The containers reach it at `http://host.docker.internal:11434`, which works without extra setup on Docker Desktop. On Linux, or in WSL2 without Docker Desktop, see [Containers cannot reach a host Ollama](#containers-cannot-reach-a-host-ollama).
+
+To use another model, set `OLLAMA_MODEL` in `.env` and pull that model. [ADR-001](docs/adr/001-local-model.md) explains why `llama3.2:3b` is the default.
+
+### Bundled Ollama (no install)
+
+If you don't want to install Ollama, start the app with a bundled Ollama container instead:
+
+```bash
+docker compose -f compose.yml -f compose.ollama.yml up --build
+```
+
+On the first run, the one-off `ollama-pull` container downloads `OLLAMA_MODEL` (about 2 GB) and exits. The model is kept in the `ollama-models` volume, so later starts skip the download. The health check result is cached for 60 seconds, so the badge can still read `unavailable` for up to a minute after the download finishes.
+
+Stop it with the same files: `docker compose -f compose.yml -f compose.ollama.yml down`. The plain `docker compose up` never starts Ollama and never downloads a model.
+
+### Hosted model (`openai_compat`)
+
+Any API that follows the OpenAI chat completions format works. For example, with the free tier of [Groq](https://console.groq.com):
+
+```bash
+LLM_PROVIDER=openai_compat
+OPENAI_COMPAT_BASE_URL=https://api.groq.com/openai/v1
+OPENAI_COMPAT_API_KEY=<your key>
+OPENAI_COMPAT_MODEL=<a model from the provider's model list>
+```
+
+If any of the three `OPENAI_COMPAT_*` values is missing, the backend refuses to start and names the missing one.
+
+### Checking the model from the command line
+
+The dev check sends one prompt through the active provider and streams the reply:
+
+```bash
+cd backend && uv run python -m app.llm.check "Say hello"
+```
+
+When the app runs in Docker, run it inside the backend container:
+
+```bash
+docker compose exec backend uv run --no-sync python -m app.llm.check "Say hello"
+```
+
+It prints the provider and model, then the reply. It exits with 0 on success, 1 when the provider fails (the reason goes to stderr) and 2 when the configuration is invalid.
+
 ## Troubleshooting
+
+### Containers cannot reach a host Ollama
+
+The badge reads `LLM: ollama · llama3.2:3b — unavailable (cannot reach http://host.docker.internal:11434 (is Ollama running?))`, even though `curl http://localhost:11434/api/version` works on your machine.
+
+On Linux, and in WSL2 without Docker Desktop, Ollama listens on `127.0.0.1` only, so containers cannot reach it. Make it listen on all interfaces with a systemd override:
+
+```bash
+sudo systemctl edit ollama.service
+```
+
+Add these lines, then save:
+
+```ini
+[Service]
+Environment="OLLAMA_HOST=0.0.0.0:11434"
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart ollama
+```
+
+Other machines on your network can then reach Ollama too. Block port 11434 in your firewall if that matters to you. Alternatively, use the [bundled Ollama](#bundled-ollama-no-install), which needs no host setup.
+
+### Model not found
+
+The badge reads `unavailable (model 'llama3.2:3b' not found; run: ollama pull llama3.2:3b)`. Ollama is running, but the model in `OLLAMA_MODEL` has not been downloaded. Run the `ollama pull` command shown. `ollama list` shows the models you have.
+
+### Hosted provider errors
+
+- `provider rejected the API key (HTTP 401)`, or `HTTP 403`: the key in `OPENAI_COMPAT_API_KEY` is wrong, expired or revoked. Create a new key in the provider's console, update `.env` and restart.
+- `provider rate limit reached (HTTP 429)`: you have used up the free tier's request or token limit. Wait for the limit to reset, which is usually a minute for per-minute limits and the next day for daily ones, or switch to `ollama`.
+- `model '…' not found at …`: `OPENAI_COMPAT_MODEL` does not match a model the provider offers. Copy the exact name from the provider's model list.
 
 ### Port 5173 or 8000 is already in use
 

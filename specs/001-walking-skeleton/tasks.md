@@ -343,7 +343,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - Run `cd backend && uv run python scripts/citation_spike.py llama3.2:3b <candidate2> [<candidate3>]` with instruction-tuned models of 4B parameters or fewer.
   - Write docs/adr/001-local-model.md with Context, Decision, Consequences, Alternatives and the pasted results table.
   - If the winner is not `llama3.2:3b`, update the `ollama_model` default in backend/app/config.py, plus .env.example, the compose.ollama.yml fallback, contracts/configuration.md, data-model.md and the openapi-health.yaml examples. T005 and T017 catch any mismatch.
-- [ ] T039 [US2] Write the README provider sections (FR-018) in README.md:
+- [X] T039 [US2] Write the README provider sections (FR-018) in README.md:
   - switching `LLM_PROVIDER` between `fake`, `ollama` and `openai_compat`, with a free-tier example (`OPENAI_COMPAT_BASE_URL=https://api.groq.com/openai/v1`) and the restart command;
   - the dev check command, both native and in a container;
   - the opt-in bundled Ollama command;
