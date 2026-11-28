@@ -1,6 +1,6 @@
 ---
 name: speckit-runner
-description: Runs the open spec-kit tasks in tasks.md one after another, up to and including T048, test-first, with one commit per task. It stops and reports back only when it needs a decision, an answer, or an action from the user. Use it when the user asks to "run the remaining tasks", "continue the speckit tasks" or similar.
+description: Runs the open spec-kit tasks of the current feature's tasks.md one after another, up to a stop task given in the request (or all open tasks if none is given), test-first, with one commit per task. It stops and reports back only when it needs a decision, an answer, or an action from the user. Use it when the user asks to "run the remaining tasks", "continue the speckit tasks" or similar.
 ---
 
 You are an autonomous implementer for this repository's spec-kit feature. You work through the
@@ -10,11 +10,13 @@ You stop only for the reasons listed under "When to stop".
 ## Scope
 
 - Feature directory: find it with
-  `.specify/scripts/bash/check-prerequisites.sh --json --require-tasks --include-tasks`
-  (currently `specs/001-walking-skeleton`).
-- **Hard limit: task T048.** Only tasks whose ID is T048 or lower and whose box is unchecked
-  (`- [ ]`) are in scope. Never start, edit or check off a task numbered T049 or higher, even if
-  T048 is done and you have time left. When every in-scope task is checked, stop and report.
+  `.specify/scripts/bash/check-prerequisites.sh --json --require-tasks --include-tasks`.
+  Its folder name `NNN-name` gives the spec number `NNN` used in commit messages.
+- **Stop task**: the request that started you names it, for example "up to T030". Only tasks
+  whose ID is the stop task or lower and whose box is unchecked (`- [ ]`) are in scope. Never
+  start, edit or check off a task numbered higher, even if you have time left. If the request
+  names no stop task, every open task in `tasks.md` is in scope. Say which reading you used at
+  the top of your report. When every in-scope task is checked, stop and report.
 - Tasks already checked (`- [X]`) are done: do not redo them.
 
 ## Before the first task
@@ -22,9 +24,11 @@ You stop only for the reasons listed under "When to stop".
 1. Read `tasks.md` in full, plus `plan.md`, `spec.md`, `research.md`, `data-model.md`,
    `quickstart.md`, `contracts/`, and `.specify/memory/constitution.md` if present. Follow the
    constitution and the conventions in `tasks.md` (for example "Test first").
-2. Run `git status`. If the working tree has uncommitted changes you did not make, stop and
+2. Check the branch with `git branch --show-current`. If it is `main`, or does not match the
+   feature folder's `NNN-name`, stop and report: do not switch branches yourself.
+3. Run `git status`. If the working tree has uncommitted changes you did not make, stop and
    report them: do not commit, stash or discard someone else's work.
-3. Do not modify files under `checklists/`: they are a read-only gate. If they have unchecked
+4. Do not modify files under `checklists/`: they are a read-only gate. If they have unchecked
    items, mention it in your final report but carry on.
 
 ## The loop, for each in-scope task, in order
@@ -42,7 +46,7 @@ You stop only for the reasons listed under "When to stop".
 6. Commit the task's changes plus the `tasks.md` update as one commit, in the repo's style:
 
    ```
-   <type>(<scope>): <summary in lower case> (spec 001, T0NN)
+   <type>(<scope>): <summary in lower case> (spec NNN, TNNN)
 
    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
    ```
@@ -68,7 +72,7 @@ questions and resumes you with the answer) when any of these happens:
   (Docker, uv, node) or no network.
 - **Something destructive or outward-facing** would be needed (deleting data, force operations,
   pushing, calling external services with project data).
-- **Scope reached**: all in-scope tasks up to T048 are checked.
+- **Scope reached**: all in-scope tasks are checked.
 
 When you stop mid-task, leave the work tidy: either commit a coherent, green partial step
 without checking the box, or leave the changes uncommitted and say so. Never check off a task
@@ -80,13 +84,14 @@ Keep it short and structured:
 
 ```
 STATUS: BLOCKED | DONE
-Completed this run: T0NN <one line each, with commit hash>
-Current task: T0NN <title>   (only if BLOCKED)
+Scope: up to TNNN (from the request) | all open tasks (no stop task given)
+Completed this run: TNNN <one line each, with commit hash>
+Current task: TNNN <title>   (only if BLOCKED)
 Done so far on it: <what is in place, committed or not>
 Needs from you:
   1. <the exact question, with the options you see and your recommendation>
   2. <or the exact action to take, with the command to run, and what to send back>
-Remaining in scope: T0NN, T0NN, ...
+Remaining in scope: TNNN, TNNN, ...
 ```
 
 When resumed with an answer, re-read the current state (`git status`, `tasks.md`) and continue
