@@ -309,7 +309,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
 
   **Implement** in backend/app/llm/openai_compat.py.
 - [X] T032 [US2] Factory mapping for `openai_compat`. **Test first**, in backend/tests/unit/test_factory.py: `openai_compat` settings give an `OpenAICompatProvider` with the configured base URL and model, and `repr(provider)` does not contain the key. **Implement** in backend/app/llm/factory.py.
-- [ ] T033 [US2] End-to-end secret redaction check (US2-6, FR-013). **Test first**, in backend/tests/integration/test_secrets.py:
+- [X] T033 [US2] End-to-end secret redaction check (US2-6, FR-013). **Test first**, in backend/tests/integration/test_secrets.py:
   - Use `openai_compat` settings with key `sk-test-SECRET123` and a provider whose `MockTransport` answers 401.
   - Run startup plus `GET /api/health` under `caplog` at DEBUG level.
   - Assert that the key, and its first 8 characters, are absent from the health JSON, every log record and `repr(settings)`.
