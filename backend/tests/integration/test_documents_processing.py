@@ -15,8 +15,11 @@ import pymupdf
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
 from sqlmodel import Session, col, select
 
+from app.config import Settings
+from app.documents import service
 from app.documents.chunking import split_sentences
 from app.documents.models import Chunk, Document, FileType
 from app.documents.parsers import ParseResult, text
@@ -277,3 +280,215 @@ def test_unexpected_parser_error_becomes_unreadable(
     assert document.processed_at is not None
     assert _chunks(client, document_id) == []
     assert "secret body text" not in caplog.text
+
+
+# Re-processing (US3-4, US3-5, FR-016, research.md R6).
+
+
+def _engine_and_settings(client: TestClient) -> tuple[object, object]:
+    app: FastAPI = client.app  # type: ignore[assignment]
+    return app.state.app_state.engine, app.state.settings
+
+
+def _reprocess(client: TestClient, document_id: int) -> dict[str, object]:
+    response = client.post(f"/api/documents/{document_id}/reprocess")
+    assert response.status_code == 202, response.text
+    return response.json()
+
+
+def _set_status(client: TestClient, document_id: int, status: str) -> None:
+    with _session(client) as session:
+        document = session.get(Document, document_id)
+        assert document is not None
+        document.status = status  # type: ignore[assignment]
+        session.add(document)
+        session.commit()
+
+
+def test_reprocess_replaces_chunks(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = long_pdf(tmp_path / "manual.pdf", pages=3)
+    document_id = _upload(client, source)
+    before = _document(client, document_id)
+    old_ids = {c.id for c in _chunks(client, document_id)}
+    assert before.status == "ready"
+    assert before.attempt == 0
+
+    scheduled: list[tuple[int, int]] = []
+    statuses: list[tuple[str, int]] = []
+    real_process = service.process_document
+
+    def record(engine: Engine, settings: Settings, doc_id: int, attempt: int) -> None:
+        scheduled.append((doc_id, attempt))
+        row = _document(client, doc_id)
+        statuses.append((row.status, row.attempt))
+        real_process(engine, settings, doc_id, attempt)
+
+    monkeypatch.setattr(service, "process_document", record)
+    body = _reprocess(client, document_id)
+
+    assert body["id"] == document_id
+    assert body["status"] == "pending"
+    assert "attempt" not in body
+    assert scheduled == [(document_id, 1)]
+    assert statuses == [("pending", 1)]
+    after = _document(client, document_id)
+    chunks = _chunks(client, document_id)
+    assert after.status == "ready"
+    assert after.attempt == 1
+    assert after.chunk_count == before.chunk_count == len(chunks)
+    assert [c.ordinal for c in chunks] == list(range(len(chunks)))
+    assert old_ids.isdisjoint({c.id for c in chunks})
+
+
+def test_reprocess_failed_document(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_parse = text.parse
+
+    def explode(_path: Path) -> ParseResult:
+        raise RuntimeError("parser broke")
+
+    monkeypatch.setattr(text, "parse", explode)
+    document_id = _upload(client, text_file(tmp_path / "x.txt", b"Some words.\n"))
+    assert _document(client, document_id).status == "failed"
+
+    monkeypatch.setattr(text, "parse", real_parse)
+    body = _reprocess(client, document_id)
+
+    assert body["status"] == "pending"
+    assert body["failure_code"] is None
+    assert body["failure_message"] is None
+    document = _document(client, document_id)
+    assert document.status == "ready"
+    assert document.failure_code is None
+    assert document.failure_message is None
+    assert document.chunk_count == len(_chunks(client, document_id)) >= 1
+
+
+def test_reprocess_keeps_old_chunks_until_commit(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document_id = _upload(
+        client, text_file(tmp_path / "a.txt", b"First point.\n\nSecond point.\n")
+    )
+    before = _document(client, document_id)
+    old_texts = [c.text for c in _chunks(client, document_id)]
+    entered = threading.Event()
+    release = threading.Event()
+    real_parse = text.parse
+
+    def held(path: Path) -> ParseResult:
+        entered.set()
+        assert release.wait(timeout=10)
+        return real_parse(path)
+
+    monkeypatch.setattr(text, "parse", held)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(client.post, f"/api/documents/{document_id}/reprocess")
+        try:
+            assert entered.wait(timeout=10)
+            detail = client.get(f"/api/documents/{document_id}").json()
+            pieces = client.get(f"/api/documents/{document_id}/chunks").json()
+        finally:
+            release.set()
+        assert future.result(timeout=10).status_code == 202
+
+    assert detail["status"] == "processing"
+    assert detail["chunk_count"] == before.chunk_count
+    assert pieces["total"] == before.chunk_count
+    assert [p["text"] for p in pieces["items"]] == old_texts
+    assert _document(client, document_id).status == "ready"
+
+
+@pytest.mark.parametrize("busy", ["pending", "processing"])
+def test_reprocess_while_pending_409(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, busy: str
+) -> None:
+    document_id = _upload(client, text_file(tmp_path / "a.txt", b"Some words.\n"))
+    _set_status(client, document_id, busy)
+    scheduled: list[int] = []
+    monkeypatch.setattr(
+        service, "process_document", lambda *args, **kwargs: scheduled.append(1)
+    )
+
+    response = client.post(f"/api/documents/{document_id}/reprocess")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "code": "already_processing",
+        "message": "This document is already being processed.",
+        "existing_document": None,
+    }
+    assert scheduled == []
+    document = _document(client, document_id)
+    assert document.status == busy
+    assert document.attempt == 0
+
+
+def test_reprocess_unknown_404(client: TestClient) -> None:
+    response = client.post("/api/documents/9999/reprocess")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
+
+
+def test_stale_attempt_result_discarded(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document_id = _upload(
+        client, text_file(tmp_path / "a.txt", b"First point.\n\nSecond point.\n")
+    )
+    old_ids = [c.id for c in _chunks(client, document_id)]
+    engine, settings = _engine_and_settings(client)
+    real_process = service.process_document
+
+    # Queued but not yet run: an older attempt may not claim it.
+    monkeypatch.setattr(service, "process_document", lambda *args, **kwargs: None)
+    _reprocess(client, document_id)
+    real_process(engine, settings, document_id, 0)  # type: ignore[arg-type]
+
+    queued = _document(client, document_id)
+    assert (queued.status, queued.attempt) == ("pending", 1)
+    assert [c.id for c in _chunks(client, document_id)] == old_ids
+
+    # Re-queued while running: the run's result is discarded at commit.
+    real_parse = text.parse
+
+    def requeue_then_parse(path: Path) -> ParseResult:
+        with _session(client) as session:
+            row = session.get(Document, document_id)
+            assert row is not None
+            row.attempt += 1
+            row.status = "pending"  # type: ignore[assignment]
+            session.add(row)
+            session.commit()
+        return real_parse(path)
+
+    monkeypatch.setattr(text, "parse", requeue_then_parse)
+    real_process(engine, settings, document_id, 1)  # type: ignore[arg-type]
+
+    requeued = _document(client, document_id)
+    assert (requeued.status, requeued.attempt) == ("pending", 2)
+    assert [c.id for c in _chunks(client, document_id)] == old_ids
+
+
+def test_failed_rerun_leaves_no_stale_chunks(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document_id = _upload(client, text_file(tmp_path / "a.txt", b"Some words.\n"))
+    assert _document(client, document_id).chunk_count >= 1
+
+    def explode(_path: Path) -> ParseResult:
+        raise RuntimeError("parser broke")
+
+    monkeypatch.setattr(text, "parse", explode)
+    _reprocess(client, document_id)
+
+    document = _document(client, document_id)
+    assert document.status == "failed"
+    assert document.failure_code == "unreadable"
+    assert document.chunk_count == 0
+    assert _chunks(client, document_id) == []
+    assert client.get(f"/api/documents/{document_id}/chunks").json()["total"] == 0

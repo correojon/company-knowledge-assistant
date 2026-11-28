@@ -27,6 +27,7 @@ from app.api.deps import EngineDep, SessionDep, SettingsDep
 from app.config import Settings
 from app.documents import models, service
 from app.documents.errors import (
+    ALREADY_PROCESSING_MESSAGE,
     EMPTY_FILE_MESSAGE,
     NOT_FOUND_MESSAGE,
     UNSUPPORTED_TYPE_MESSAGE,
@@ -216,6 +217,49 @@ def list_document_chunks(
         offset=offset,
         limit=limit,
     )
+
+
+@router.post(
+    "/documents/{document_id}/reprocess",
+    operation_id="reprocessDocument",
+    summary="Process the stored file again, replacing its pieces",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        **_NOT_FOUND_RESPONSES,
+        status.HTTP_409_CONFLICT: {
+            "model": ApiError,
+            "description": "Already pending or processing (code already_processing)",
+        },
+    },
+)
+def reprocess_document(
+    document_id: int,
+    background: BackgroundTasks,
+    session: SessionDep,
+    engine: EngineDep,
+    settings: SettingsDep,
+) -> Document:
+    """Re-queue a ``ready`` or ``failed`` document from its stored file (FR-016)."""
+    try:
+        document = service.reprocess(session, document_id)
+    except service.AlreadyProcessingError:
+        raise ApiErrorException(
+            status.HTTP_409_CONFLICT,
+            ErrorCode.ALREADY_PROCESSING,
+            ALREADY_PROCESSING_MESSAGE,
+        ) from None
+    if document is None:
+        raise ApiErrorException(
+            status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE
+        )
+    background.add_task(
+        service.process_document,
+        engine,
+        settings,
+        document_id,
+        attempt=document.attempt,
+    )
+    return Document.model_validate(document)
 
 
 MEDIA_TYPES: dict[FileType, str] = {

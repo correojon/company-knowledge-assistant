@@ -407,7 +407,7 @@ Web application, as in Feature 001:
   - `test_download_unknown_404`.
 
   **Implement** `GET /api/documents/{document_id}/file` (`downloadDocumentFile`) with `FileResponse` in backend/app/api/documents.py.
-- [ ] T032 [US3] Re-process (US3-4, US3-5, FR-016, research.md R6, data-model.md documents.attempt). **Test first**, in backend/tests/integration/test_documents_processing.py:
+- [X] T032 [US3] Re-process (US3-4, US3-5, FR-016, research.md R6, data-model.md documents.attempt). **Test first**, in backend/tests/integration/test_documents_processing.py:
   - `test_reprocess_replaces_chunks`: 202 `pending`; in the database `attempt` is +1, and `process_document` is scheduled with the new attempt (as in T019); then `ready` with the same `chunk_count`, new chunk ids, and no duplicate ordinals.
   - `test_reprocess_failed_document`.
   - `test_reprocess_keeps_old_chunks_until_commit`: while a probe parser holds the re-run, the document is `processing` with its previous `chunk_count`, and `listDocumentChunks` still returns the old pieces (data-model.md documents.chunk_count).

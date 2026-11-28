@@ -32,6 +32,10 @@ _documents = Document.__table__
 _chunks = Chunk.__table__
 
 
+class AlreadyProcessingError(Exception):
+    """The document is ``pending`` or ``processing``, so it cannot be re-queued."""
+
+
 class DuplicateDocumentError(Exception):
     """An upload's bytes match ``existing``, a document already in the library."""
 
@@ -100,6 +104,37 @@ def list_chunks(
         .limit(limit)
     )
     return list(session.scalars(statement)), total or 0
+
+
+def reprocess(session: Session, document_id: int) -> Document | None:
+    """Re-queue a ``ready`` or ``failed`` document: ``pending``, ``attempt`` + 1.
+
+    Returns None for an unknown id and raises ``AlreadyProcessingError`` while it is
+    ``pending`` or ``processing`` (FR-016). The previous chunks and ``chunk_count``
+    stay until the new run commits (data-model.md documents.chunk_count). The
+    status check and the update are one statement, so two requests cannot both
+    re-queue it.
+    """
+    result = session.execute(
+        update(_documents)
+        .where(
+            _documents.c.id == document_id,
+            _documents.c.status.in_([DocumentStatus.READY, DocumentStatus.FAILED]),
+        )
+        .values(
+            status=DocumentStatus.PENDING,
+            attempt=_documents.c.attempt + 1,
+            failure_code=None,
+            failure_message=None,
+        )
+    )
+    session.commit()
+    document = session.get(Document, document_id, populate_existing=True)
+    if document is None:
+        return None
+    if result.rowcount == 0:
+        raise AlreadyProcessingError
+    return document
 
 
 @dataclass(frozen=True)

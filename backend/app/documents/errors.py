@@ -36,6 +36,7 @@ UNSUPPORTED_TYPE_MESSAGE = (
 )
 EMPTY_FILE_MESSAGE = "The file is empty."
 NOT_FOUND_MESSAGE = "No such document."
+ALREADY_PROCESSING_MESSAGE = "This document is already being processed."
 
 
 def duplicate_message(filename: str, status: DocumentStatus) -> str:
