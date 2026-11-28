@@ -137,7 +137,7 @@ The badge reads `unavailable (model 'llama3.2:3b' not found; run: ollama pull ll
 Another program on your machine is using the port. Depending on your system, you see one of two symptoms:
 
 - **Linux or macOS:** `docker compose up` fails with `port is already allocated`.
-- **WSL2 with Docker Desktop:** the stack starts without an error, but http://localhost:5173 shows the other program instead of the app. Docker Desktop cannot see programs that listen inside WSL.
+- **WSL2 with Docker Desktop:** the stack starts without an error, but http://localhost:5173 shows the other program instead of the app. Docker Desktop cannot see programs that listen inside WSL. If you stop the other program instead, the port can stay unreachable from WSL until you run `docker compose restart frontend`.
 
 In both cases, pick a free port in `.env`, then run `docker compose up` again:
 
