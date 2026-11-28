@@ -364,7 +364,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
 
 **Independent Test**: quickstart V7 (Ollama stopped, `LLM_PROVIDER=ollama` in `.env`, 10 consecutive green runs in under 2 min), V8 (contract drift fails CI, regenerating fixes it), and the CI `container` job is green.
 
-- [ ] T040 [US3] Isolation from the developer's environment (US3-1, US3-2, FR-014). **Test first**, in backend/tests/unit/test_isolation.py:
+- [X] T040 [US3] Isolation from the developer's environment (US3-1, US3-2, FR-014). **Test first**, in backend/tests/unit/test_isolation.py:
   - `test_settings_ignore_developer_env_file`: with a repo-root-style `.env` written to a temporary path containing `LLM_PROVIDER=ollama`, `load_settings()` inside tests still yields `fake`, because `app.config.ENV_FILE` points under `tmp_path`.
   - `test_shell_llm_vars_are_cleared`: set `OPENAI_COMPAT_API_KEY` in `os.environ` before the fixture runs, using `pytest`'s `pytester` or a subprocess run of pytest with that env. It is absent inside the test.
 
