@@ -312,7 +312,7 @@ Web application, as in Feature 001:
   - The drop area can be reached with the keyboard and has an accessible label.
 
   **Implement** frontend/src/hooks/useUploadQueue.ts, frontend/src/components/UploadDropzone.tsx and frontend/src/components/UploadQueue.tsx with the `progress` component.
-- [ ] T024 [US1] Library table with polling, replacing the Documents placeholder (US1-4, FR-013, FR-014, research.md R12).
+- [X] T024 [US1] Library table with polling, replacing the Documents placeholder (US1-4, FR-013, FR-014, research.md R12).
 
   **Test first**, in frontend/src/test/DocumentTable.test.tsx, with fake timers:
   - Rows show the name, type, size (human readable), upload time, a status badge and the piece count, newest first.

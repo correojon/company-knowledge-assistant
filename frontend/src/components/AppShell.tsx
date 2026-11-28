@@ -1,6 +1,7 @@
 import { FileText, MessageSquare, Search, type LucideIcon } from "lucide-react"
 import { useState } from "react"
 
+import { DocumentsPage } from "@/components/DocumentsPage"
 import { HealthBadge } from "@/components/HealthBadge"
 import { Placeholder } from "@/components/Placeholder"
 import { Button } from "@/components/ui/button"
@@ -40,7 +41,7 @@ export function AppShell() {
         </div>
       </aside>
       <main className="flex-1 p-8">
-        <Placeholder title={current} />
+        {current === "Documents" ? <DocumentsPage /> : <Placeholder title={current} />}
       </main>
     </div>
   )
