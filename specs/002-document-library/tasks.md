@@ -161,7 +161,7 @@ Web application, as in Feature 001:
   - `"Hello, world."` gives `ceil(4 × 1.3)` = 6 (2 word runs plus 2 punctuation characters, R11).
 
   **Implement** `TokenCounter`, `approx_token_count` and `split_sentences` in backend/app/documents/chunking.py.
-- [ ] T011 Chunker (FR-008, clarifications Q2–Q4, SC-004, research.md R10, contracts/ingestion.md "Chunker", data-model.md chunks.ordinal, chunks.token_count, chunks.heading, chunks.page_start and chunks.page_end).
+- [X] T011 Chunker (FR-008, clarifications Q2–Q4, SC-004, research.md R10, contracts/ingestion.md "Chunker", data-model.md chunks.ordinal, chunks.token_count, chunks.heading, chunks.page_start and chunks.page_end).
 
   **Test first**, in backend/tests/unit/test_chunking.py. Test each of properties 1–7 separately, over hand-made `Section` lists and over generated text (seeded `random`, several target/overlap pairs including 500/50 and 50/0):
   - `test_page_range_from_marks`: a piece spanning a page mark gets `page_start < page_end`.
