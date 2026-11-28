@@ -61,7 +61,7 @@ Web application, as in Feature 001:
   - `test_engine_connection_has_busy_timeout`: `PRAGMA busy_timeout` returns 5000.
 
   **Implement**: in backend/app/db.py, `prepare_data_dir` also prepares and probes `files/` and `tmp/`, and `_on_connect` runs `PRAGMA busy_timeout=5000`. In backend/app/main.py, `startup()` passes the settings' directories.
-- [ ] T004 [P] Add the shadcn/ui components `dialog`, `progress`, `table` and `badge` with `cd frontend && npx shadcn@latest add dialog progress table badge`. This creates files in frontend/src/components/ui/ and uses the existing `@base-ui/react`. If the CLI wants to add a new npm runtime dependency, stop and report it instead of installing it. Verify: `npm run lint && npm run build` pass, and `git diff frontend/package.json` shows no new dependency.
+- [X] T004 [P] Add the shadcn/ui components `dialog`, `progress`, `table` and `badge` with `cd frontend && npx shadcn@latest add dialog progress table badge`. This creates files in frontend/src/components/ui/ and uses the existing `@base-ui/react`. If the CLI wants to add a new npm runtime dependency, stop and report it instead of installing it. Verify: `npm run lint && npm run build` pass, and `git diff frontend/package.json` shows no new dependency.
 
 ---
 
