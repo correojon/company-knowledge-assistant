@@ -300,11 +300,11 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - The probe timeout is 3 s.
 
   **Implement** `OpenAICompatProvider(base_url, api_key: SecretStr, model, timeout_seconds, transport=None)` with `name = "openai_compat"` and `check()`, in backend/app/llm/openai_compat.py.
-- [ ] T031 [US2] `OpenAICompatProvider.complete` and `stream` (US2-3, US2-6, FR-010, FR-013). **Test first**, in backend/tests/integration/test_openai_compat_provider.py:
+- [X] T031 [US2] `OpenAICompatProvider.complete` and `stream` (US2-3, US2-6, FR-010, FR-013). **Test first**, in backend/tests/integration/test_openai_compat_provider.py:
   - `POST {base}/chat/completions` sends `model`, `messages`, `temperature` and `max_tokens`.
   - The text is parsed from `choices[0].message.content`.
   - `stream` parses SSE `data:` lines, yields `choices[0].delta.content`, skips empty deltas and stops at `data: [DONE]`.
-  - Errors raise `LLMProviderError` with the same reason mapping as T030.
+  - Errors raise `LLMProviderError` with the same reason mapping as T030, followed by the provider's own error message when the body has one (the spec's hosted edge case). That message is redacted first: the key, any word sharing 8 consecutive characters with it (masked echoes) and any `Bearer` token become `[redacted]`.
   - The key is absent from every `LLMProviderError.reason` and from `caplog`.
 
   **Implement** in backend/app/llm/openai_compat.py.
