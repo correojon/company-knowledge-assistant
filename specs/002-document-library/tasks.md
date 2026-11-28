@@ -302,7 +302,7 @@ Web application, as in Feature 001:
     - rejects on a network error
 
   **Implement** frontend/src/api/documents.ts with types taken from `components["schemas"]`.
-- [ ] T023 [US1] Upload drop area and queue (US1-3, FR-001, research.md R13).
+- [X] T023 [US1] Upload drop area and queue (US1-3, FR-001, research.md R13).
 
   **Test first**, in frontend/src/test/UploadQueue.test.tsx:
   - Dropping 5 files, or choosing them in the hidden `<input type="file" multiple>`, queues 5 items with their names.
