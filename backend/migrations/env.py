@@ -12,6 +12,7 @@ from sqlmodel import SQLModel
 
 from app.config import load_settings
 from app.db import create_db_engine
+from app.documents import models  # noqa: F401  (registers the tables in SQLModel.metadata)
 
 target_metadata = SQLModel.metadata
 

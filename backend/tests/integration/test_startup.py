@@ -126,11 +126,11 @@ def test_migrate_fresh_store_to_head(engine: Engine, database_path: Path) -> Non
     migration = migrate(engine)
 
     assert migration.before is None
-    assert migration.revision == "0001_baseline"
-    assert migration.summary == "Database created at schema revision 0001_baseline."
+    assert migration.revision == "0002_documents"
+    assert migration.summary == "Database created at schema revision 0002_documents."
     with closing(sqlite3.connect(database_path)) as conn:
         rows = conn.execute("SELECT version_num FROM alembic_version").fetchall()
-    assert rows == [("0001_baseline",)]
+    assert rows == [("0002_documents",)]
 
 
 def test_restart_reuses_store(engine: Engine, database_path: Path) -> None:
@@ -147,8 +147,8 @@ def test_restart_reuses_store(engine: Engine, database_path: Path) -> None:
     finally:
         restarted.dispose()
 
-    assert migration.before == migration.revision == "0001_baseline"
-    assert migration.summary == "Database schema already at head (0001_baseline)."
+    assert migration.before == migration.revision == "0002_documents"
+    assert migration.summary == "Database schema already at head (0002_documents)."
     assert database_path.stat().st_ino == inode_before
     with closing(sqlite3.connect(database_path)) as conn:
         assert conn.execute("SELECT value FROM sentinel").fetchall() == [("kept",)]
@@ -220,7 +220,7 @@ def test_startup_creates_store_and_passes_smoke(
         assert (tmp_path / "data" / "knowledge.sqlite3").is_file()
         state = app.state.app_state
         assert isinstance(state, AppState)
-        assert state.schema_revision == "0001_baseline"
+        assert state.schema_revision == "0002_documents"
         assert state.vec_version
         assert isinstance(state.provider, FakeProvider)
         assert isinstance(state.availability, AvailabilityCache)

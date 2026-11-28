@@ -71,7 +71,7 @@ Web application, as in Feature 001:
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T005 Tables and migration (data-model.md "Table `documents`" and "Table `chunks`"). Cover every column, index and CHECK in data-model.md:
+- [X] T005 Tables and migration (data-model.md "Table `documents`" and "Table `chunks`"). Cover every column, index and CHECK in data-model.md:
   - documents.id, documents.filename, documents.file_type, documents.size_bytes, documents.sha256 (UNIQUE), documents.status (CHECK), documents.failure_code, documents.failure_message, documents.chunk_count, documents.page_count, documents.attempt, documents.uploaded_at, documents.processed_at
   - chunks.id, chunks.document_id (FK, ON DELETE CASCADE), chunks.ordinal (UNIQUE with document_id), chunks.text, chunks.token_count, chunks.heading, chunks.page_start, chunks.page_end
 
