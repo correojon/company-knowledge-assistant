@@ -4,9 +4,11 @@ The models mirror contracts/openapi-documents.yaml. They never carry the file's
 ``sha256``, the ``attempt`` counter or a stored path.
 """
 
+import unicodedata
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
@@ -17,6 +19,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
@@ -212,6 +215,63 @@ def list_document_chunks(
         total=total,
         offset=offset,
         limit=limit,
+    )
+
+
+MEDIA_TYPES: dict[FileType, str] = {
+    FileType.PDF: "application/pdf",
+    FileType.DOCX: (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ),
+    FileType.MARKDOWN: "text/markdown",
+    FileType.TEXT: "text/plain",
+}
+
+
+def _ascii_fallback(filename: str) -> str:
+    """The name with accents stripped and anything else unsafe in quotes as ``_``."""
+    decomposed = unicodedata.normalize("NFKD", filename)
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return "".join(
+        ch if ch.isascii() and ch.isprintable() and ch not in '"\\' else "_"
+        for ch in stripped
+    )
+
+
+def _content_disposition(filename: str) -> str:
+    """``attachment`` with a quoted ASCII fallback and the RFC 5987 UTF-8 form."""
+    return (
+        f'attachment; filename="{_ascii_fallback(filename)}"; '
+        f"filename*=UTF-8''{quote(filename, safe='')}"
+    )
+
+
+@router.get(
+    "/documents/{document_id}/file",
+    operation_id="downloadDocumentFile",
+    summary="The original uploaded file, byte-identical, as an attachment",
+    response_class=FileResponse,
+    responses={
+        status.HTTP_200_OK: {
+            "description": "The file bytes, as an attachment",
+            "content": {
+                "application/octet-stream": {
+                    "schema": {"type": "string", "format": "binary"}
+                }
+            },
+        },
+        **_NOT_FOUND_RESPONSES,
+    },
+)
+def download_document_file(
+    document_id: int, session: SessionDep, settings: SettingsDep
+) -> FileResponse:
+    """Any status may be downloaded, ``failed`` included (research.md R15)."""
+    document = _require_document(session, document_id)
+    return FileResponse(
+        settings.files_dir / document.sha256,
+        media_type=MEDIA_TYPES[document.file_type],
+        headers={"Content-Disposition": _content_disposition(document.filename)},
     )
 
 

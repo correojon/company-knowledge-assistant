@@ -3,6 +3,7 @@
 
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -10,7 +11,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import insert, update
 
 from app.documents import service
-from app.documents.models import Chunk, Document
+from app.documents.errors import FAILURE_MESSAGES
+from app.documents.models import Chunk, Document, DocumentStatus, FailureCode
+from tests.fixtures.builders import Paragraph, docx_file, text_pdf
 
 AppFactory = Callable[..., FastAPI]
 
@@ -214,3 +217,119 @@ def test_chunks_of_unknown_document_404(client: TestClient) -> None:
     assert response.status_code == 404
     assert response.json()["code"] == "not_found"
     assert response.json()["existing_document"] is None
+
+
+# --- downloadDocumentFile (FR-015a, research.md R15) ---
+
+
+def test_download_byte_identical_with_safe_filename(
+    client: TestClient, tmp_path: Path
+) -> None:
+    source = text_pdf(tmp_path / "source.pdf", ["Pump maintenance plan."])
+    content = source.read_bytes()
+    uploaded = _upload(client, "Größe – plan.pdf", content)
+    assert uploaded["filename"] == "Größe – plan.pdf"
+
+    response = client.get(f"/api/documents/{uploaded['id']}/file")
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"] == "application/pdf"
+    disposition = response.headers["content-disposition"]
+    assert disposition.isascii()
+    assert disposition == (
+        'attachment; filename="Gro_e _ plan.pdf"; '
+        "filename*=UTF-8''Gr%C3%B6%C3%9Fe%20%E2%80%93%20plan.pdf"
+    )
+
+
+@pytest.mark.parametrize(
+    ("filename", "content", "content_type"),
+    [
+        (
+            "notes.docx",
+            None,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        ("notes.md", b"# Notes\n\nSome notes.", "text/markdown"),
+        ("notes.txt", b"Some notes.", "text/plain"),
+    ],
+)
+def test_download_content_type_follows_file_type(
+    client: TestClient,
+    tmp_path: Path,
+    filename: str,
+    content: bytes | None,
+    content_type: str,
+) -> None:
+    if content is None:
+        content = docx_file(
+            tmp_path / "source.docx", [Paragraph("Some notes.")]
+        ).read_bytes()
+    uploaded = _upload(client, filename, content)
+
+    response = client.get(f"/api/documents/{uploaded['id']}/file")
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"].split(";")[0] == content_type
+    assert response.headers["content-disposition"] == (
+        f"attachment; filename=\"{filename}\"; filename*=UTF-8''{filename}"
+    )
+
+
+def test_download_quotes_in_name_stay_inside_the_fallback(
+    client: TestClient,
+) -> None:
+    # The test client percent-encodes quotes in the multipart name, so set it here.
+    uploaded = _upload(client, "quoted.txt", b"Hello.")
+    _set_filename(client, uploaded["id"], 'say "hi".txt')
+
+    response = client.get(f"/api/documents/{uploaded['id']}/file")
+
+    assert response.headers["content-disposition"] == (
+        "attachment; filename=\"say _hi_.txt\"; filename*=UTF-8''say%20%22hi%22.txt"
+    )
+
+
+def _set_filename(client: TestClient, document_id: int, filename: str) -> None:
+    app: FastAPI = client.app  # type: ignore[assignment]
+    table = Document.__table__
+    with app.state.app_state.engine.begin() as connection:
+        connection.execute(
+            update(table).where(table.c.id == document_id).values(filename=filename)
+        )
+
+
+def test_download_failed_document_allowed(client: TestClient) -> None:
+    content = b"Plain text that failed for the test."
+    uploaded = _upload(client, "failed.txt", content)
+    app: FastAPI = client.app  # type: ignore[assignment]
+    table = Document.__table__
+    with app.state.app_state.engine.begin() as connection:
+        connection.execute(
+            update(table)
+            .where(table.c.id == uploaded["id"])
+            .values(
+                status=DocumentStatus.FAILED,
+                failure_code=FailureCode.NO_EXTRACTABLE_TEXT,
+                failure_message=FAILURE_MESSAGES[FailureCode.NO_EXTRACTABLE_TEXT],
+            )
+        )
+    assert client.get(f"/api/documents/{uploaded['id']}").json()["status"] == "failed"
+
+    response = client.get(f"/api/documents/{uploaded['id']}/file")
+
+    assert response.status_code == 200
+    assert response.content == content
+
+
+def test_download_unknown_404(client: TestClient) -> None:
+    response = client.get("/api/documents/999/file")
+
+    assert response.status_code == 404
+    assert response.json() == {
+        "code": "not_found",
+        "message": "No such document.",
+        "existing_document": None,
+    }

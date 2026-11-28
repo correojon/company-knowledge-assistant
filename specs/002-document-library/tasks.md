@@ -401,7 +401,7 @@ Web application, as in Feature 001:
   - `test_chunks_of_unknown_document_404`.
 
   **Implement** `GET /api/documents/{document_id}` (`getDocument`) and `GET /api/documents/{document_id}/chunks` (`listDocumentChunks`) in backend/app/api/documents.py.
-- [ ] T031 [US3] Download the original file (US3-3, FR-015a, research.md R15). **Test first**, in backend/tests/integration/test_documents_library.py:
+- [X] T031 [US3] Download the original file (US3-3, FR-015a, research.md R15). **Test first**, in backend/tests/integration/test_documents_library.py:
   - `test_download_byte_identical_with_safe_filename`: the bytes match the upload, `Content-Type` follows the file type, and `Content-Disposition` is `attachment` with an ASCII `filename` fallback and `filename*=UTF-8''…` for a name like `Größe – plan.pdf`.
   - `test_download_failed_document_allowed`.
   - `test_download_unknown_404`.
