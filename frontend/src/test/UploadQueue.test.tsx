@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { Document, UploadResult } from "@/api/documents"
+import type { ApiError, Document, UploadResult } from "@/api/documents"
 import { UploadDropzone } from "@/components/UploadDropzone"
 import { UploadQueue } from "@/components/UploadQueue"
 import { ACCEPTED_LINGER_MS, useUploadQueue } from "@/hooks/useUploadQueue"
@@ -39,11 +39,11 @@ function documentFor(file: File, id: number): Document {
 }
 
 function Harness({ onAccepted }: { onAccepted?: (document: Document) => void }) {
-  const { items, addFiles, retry } = useUploadQueue({ onAccepted })
+  const { items, addFiles, retry, dismiss } = useUploadQueue({ onAccepted })
   return (
     <>
       <UploadDropzone onFiles={addFiles} />
-      <UploadQueue items={items} onRetry={retry} />
+      <UploadQueue items={items} onRetry={retry} onDismiss={dismiss} />
     </>
   )
 }
@@ -146,19 +146,82 @@ describe("UploadQueue", () => {
     expect(queueItems()).toHaveLength(0)
   })
 
-  it("keeps a rejected item with the server's message", async () => {
+  // One example per rejection code, with the server's messages (data-model.md).
+  const rejections: ApiError[] = [
+    {
+      code: "duplicate",
+      message: 'This file is already in the library as "handbook.pdf".',
+      existing_document: { id: 7, filename: "handbook.pdf", status: "ready" },
+    },
+    { code: "too_large", message: "The file is larger than the 25 MB limit.", existing_document: null },
+    {
+      code: "unsupported_type",
+      message:
+        "This file type is not supported. Supported types: PDF, DOCX, Markdown (.md, .markdown), plain text (.txt).",
+      existing_document: null,
+    },
+    { code: "empty_file", message: "The file is empty.", existing_document: null },
+  ]
+
+  it.each(rejections)(
+    "shows the $code message next to the file and keeps it until dismissed",
+    async (error) => {
+      vi.useFakeTimers()
+      render(<Harness />)
+
+      fireEvent.drop(dropzone(), { dataTransfer: { files: files(1) } })
+      await settle()
+      await act(async () => calls[0].resolve({ ok: false, error }))
+
+      const rejected = item("file-0.txt")
+      expect(rejected.getByText("file-0.txt")).toBeVisible()
+      expect(rejected.getByText(error.message)).toBeVisible()
+
+      // Unlike an accepted item, a rejection does not leave on its own.
+      act(() => vi.advanceTimersByTime(ACCEPTED_LINGER_MS * 10))
+      expect(queueItems()).toHaveLength(1)
+
+      fireEvent.click(rejected.getByRole("button", { name: "Dismiss file-0.txt" }))
+      expect(queueItems()).toHaveLength(0)
+    },
+  )
+
+  it("lets the other files of the same drop carry on after a rejection", async () => {
     render(<Harness />)
 
-    fireEvent.drop(dropzone(), { dataTransfer: { files: files(1) } })
+    fireEvent.drop(dropzone(), { dataTransfer: { files: files(4) } })
     await settle()
+    await act(async () => calls[0].resolve({ ok: false, error: rejections[0] }))
+    await act(async () => calls[1].resolve({ ok: true, document: documentFor(calls[1].file, 2) }))
+
+    expect(item("file-0.txt").getByText(rejections[0].message)).toBeVisible()
+    expect(item("file-1.txt").getByText("pending")).toBeInTheDocument()
+    expect(item("file-2.txt").getByText("uploading 0%")).toBeInTheDocument()
+    expect(item("file-3.txt").getByText("uploading 0%")).toBeInTheDocument()
+    expect(calls.map((c) => c.file.name)).toEqual([
+      "file-0.txt",
+      "file-1.txt",
+      "file-2.txt",
+      "file-3.txt",
+    ])
+  })
+
+  it("renders file names and messages as text, never as HTML", async () => {
+    const { container } = render(<Harness />)
+    const name = "<img src=x onerror=alert(1)>.txt"
+
+    fireEvent.drop(dropzone(), { dataTransfer: { files: [new File(["x"], name)] } })
+    await settle()
+    const message = 'This file is already in the library as "<b>bold</b>".'
     await act(async () =>
       calls[0].resolve({
         ok: false,
-        error: { code: "empty_file", message: "This file is empty.", existing_document: null },
+        error: { code: "duplicate", message, existing_document: null },
       }),
     )
 
-    expect(item("file-0.txt").getByText("This file is empty.")).toBeInTheDocument()
+    expect(item(name).getByText(message)).toBeVisible()
+    expect(container.querySelector("img, b")).toBeNull()
   })
 
   it("test_network_error_offers_retry", async () => {
@@ -167,7 +230,7 @@ describe("UploadQueue", () => {
     fireEvent.drop(dropzone(), { dataTransfer: { files: files(1) } })
     await settle()
     await act(async () => calls[0].reject(new Error("Upload failed: network error")))
-    expect(item("file-0.txt").getByText(/upload failed/)).toBeInTheDocument()
+    expect(item("file-0.txt").getByText(/Upload failed/)).toBeVisible()
 
     fireEvent.click(item("file-0.txt").getByRole("button", { name: "Retry" }))
     await settle()

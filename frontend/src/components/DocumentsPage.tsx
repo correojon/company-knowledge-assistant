@@ -6,7 +6,7 @@ import { useUploadQueue } from "@/hooks/useUploadQueue"
 
 /** The Documents section: upload files and watch the library process them. */
 export function DocumentsPage() {
-  const { items, addFiles, retry } = useUploadQueue({
+  const { items, addFiles, retry, dismiss } = useUploadQueue({
     // An accepted upload is a new pending row: fetch it now, then poll fast (R12).
     onAccepted: () => refresh(),
   })
@@ -17,7 +17,7 @@ export function DocumentsPage() {
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Documents</h1>
       <UploadDropzone onFiles={addFiles} />
-      <UploadQueue items={items} onRetry={retry} />
+      <UploadQueue items={items} onRetry={retry} onDismiss={dismiss} />
       <DocumentTable documents={documents} />
     </section>
   )

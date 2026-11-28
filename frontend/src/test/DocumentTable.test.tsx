@@ -110,12 +110,12 @@ describe("DocumentTable", () => {
       makeDocument({
         status: "failed",
         failure_code: "no_extractable_text",
-        failure_message: "This file has no extractable text.",
+        failure_message: "no extractable text",
         chunk_count: 0,
       }),
     ])
 
-    expect(within(rows()[0]).getByText("This file has no extractable text.")).toBeVisible()
+    expect(within(rows()[0]).getByText("no extractable text")).toBeVisible()
   })
 
   it("shows No documents yet for an empty library", async () => {

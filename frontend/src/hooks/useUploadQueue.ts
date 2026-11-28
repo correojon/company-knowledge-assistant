@@ -24,6 +24,8 @@ export type UploadQueue = {
   items: UploadItem[]
   addFiles: (files: Iterable<File>) => void
   retry: (key: number) => void
+  /** Removes a rejected or failed item; the others stay until the table takes over. */
+  dismiss: (key: number) => void
 }
 
 /**
@@ -135,5 +137,18 @@ export function useUploadQueue({ onAccepted }: UploadQueueOptions = {}): UploadQ
     [pump, update],
   )
 
-  return { items, addFiles, retry }
+  const dismiss = useCallback(
+    (key: number) => {
+      // Only finished items can go: a waiting or uploading file still has work in flight.
+      if (failed.current.delete(key)) files.current.delete(key)
+      setItems((current) =>
+        current.filter(
+          (item) => item.key !== key || (item.state !== "rejected" && item.state !== "failed"),
+        ),
+      )
+    },
+    [],
+  )
+
+  return { items, addFiles, retry, dismiss }
 }

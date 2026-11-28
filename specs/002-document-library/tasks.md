@@ -372,7 +372,7 @@ Web application, as in Feature 001:
   - backend/tests/integration/test_documents_processing.py, `test_failed_documents_listed_with_message`: an image-only PDF ends with `status: failed`, `failure_code: no_extractable_text`, `failure_message: "no extractable text"`, `chunk_count: 0`, and still appears in the list.
 
   **Implement** the `ParseError` raises in backend/app/documents/parsers/pdf.py, docx.py, text.py and markdown.py. The failure write in `process_document` uses `FAILURE_MESSAGES` (data-model.md documents.failure_code, documents.failure_message).
-- [ ] T029 [US2] Show rejections and failures in the web interface (US2-6, SC-005, the backend-unreachable edge case).
+- [X] T029 [US2] Show rejections and failures in the web interface (US2-6, SC-005, the backend-unreachable edge case).
 
   **Test first**:
   - frontend/src/test/UploadQueue.test.tsx:
