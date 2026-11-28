@@ -432,7 +432,7 @@ Web application, as in Feature 001:
 
   **Implement** `recover_interrupted(engine, settings) -> RecoveryReport` in backend/app/documents/service.py, and call it from `startup()` in backend/app/main.py after the vector check. Print its summary in backend/app/__main__.py next to the migration summary.
 - [X] T035 [US3] Regenerate the API types and complete the frontend client. Run `npm run gen:api` and commit the result. **Test first**, in frontend/src/test/documentsApi.test.ts: `getDocument`, `listDocumentChunks(id, offset, limit)`, `reprocessDocument` (202, or 409 to `{ok: false, error}`), `deleteDocument` (204) and `documentFileUrl(id)`. **Implement** them in frontend/src/api/documents.ts.
-- [ ] T036 [US3] Detail view (US3-2, US3-3, FR-015, FR-015a). **Test first**, in frontend/src/test/DocumentDetail.test.tsx:
+- [X] T036 [US3] Detail view (US3-2, US3-3, FR-015, FR-015a). **Test first**, in frontend/src/test/DocumentDetail.test.tsx:
   - Choosing a row in the table opens the detail with the document's fields.
   - Pieces show their text, a page label (`p. 3` when start equals end, `pp. 3–4` otherwise, none when null) and a heading when present.
   - The first 50 pieces load, and "Show more" loads the next 50.

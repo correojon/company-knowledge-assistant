@@ -8,40 +8,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { STATUS_VARIANTS, TYPE_LABELS, formatSize, formatTime } from "@/lib/documentFormat"
 
-const TYPE_LABELS: Record<Document["file_type"], string> = {
-  pdf: "PDF",
-  docx: "DOCX",
-  markdown: "Markdown",
-  text: "Text",
-}
-
-const STATUS_VARIANTS: Record<Document["status"], "secondary" | "outline" | "destructive"> = {
-  pending: "outline",
-  processing: "outline",
-  ready: "secondary",
-  failed: "destructive",
-}
-
-/** Bytes in binary units with one decimal, e.g. 1536 -> "1.5 KB". */
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const units = ["KB", "MB", "GB"]
-  let value = bytes / 1024
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  return `${value.toFixed(1)} ${units[unit]}`
-}
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+type DocumentTableProps = {
+  documents: Document[] | null
+  /** Open the document's detail view (FR-015); without it, names are plain text. */
+  onOpen?: (document: Document) => void
+  /** The document whose detail view is open, marked on its row. */
+  selectedId?: number | null
 }
 
 /** The library (FR-013): one row per document, in the order given (newest first). */
-export function DocumentTable({ documents }: { documents: Document[] | null }) {
+export function DocumentTable({ documents, onOpen, selectedId = null }: DocumentTableProps) {
   if (documents === null) {
     return <p className="text-sm text-muted-foreground">Loading documents…</p>
   }
@@ -62,8 +40,24 @@ export function DocumentTable({ documents }: { documents: Document[] | null }) {
       </TableHeader>
       <TableBody>
         {documents.map((document) => (
-          <TableRow key={document.id}>
-            <TableCell className="max-w-xs truncate font-medium">{document.filename}</TableCell>
+          <TableRow
+            key={document.id}
+            data-state={document.id === selectedId ? "selected" : undefined}
+          >
+            <TableCell className="max-w-xs truncate font-medium">
+              {onOpen ? (
+                <button
+                  type="button"
+                  className="max-w-full truncate text-left underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+                  aria-expanded={document.id === selectedId}
+                  onClick={() => onOpen(document)}
+                >
+                  {document.filename}
+                </button>
+              ) : (
+                document.filename
+              )}
+            </TableCell>
             <TableCell>{TYPE_LABELS[document.file_type]}</TableCell>
             <TableCell className="tabular-nums">{formatSize(document.size_bytes)}</TableCell>
             <TableCell>
