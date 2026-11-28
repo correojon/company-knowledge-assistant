@@ -401,6 +401,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
 - [X] T046 [P] Secret and ignore check (SC-007, quickstart V10): `git log -p | grep -iE "api[_-]?key\s*=\s*['\"]?[A-Za-z0-9_-]{20,}"` prints nothing (the pattern matches a literal key of 20 or more characters, so code such as `api_key=settings.openai_compat_api_key` and short test placeholders such as `"sk-test"` do not match), and `git check-ignore .env data/` succeeds. Fix .gitignore if needed.
 - [X] T047 Run quickstart V7 locally with Ollama stopped and `LLM_PROVIDER=ollama` in `.env`. Expect 10 consecutive `uv run pytest -q -p no:cacheprovider` runs, all green, under 2 min each (SC-004, SC-005), and the frontend checks green. Fix any flaky test in backend/tests/ or frontend/src/test/ at its root cause. Never weaken an assertion.
 - [X] T048 Full quickstart validation in a fresh clone in a temporary folder: V1–V6, V8–V10, following README.md word for word. Record the first build time and the time to healthy (SC-001, SC-002, SC-003, SC-008). Correct README.md or the affected file for every deviation, and update specs/001-walking-skeleton/spec.md first if reality differs from the spec.
+- [ ] T049 [P] Replace the Vite template page title. In frontend/index.html, change `<title>frontend</title>` to `<title>Company Knowledge Assistant</title>` (found during T048). **Test first**, in frontend/src/test/: assert that the built page's title is "Company Knowledge Assistant", for example by reading frontend/index.html. Frontend tests, lint and build stay green.
 
 ---
 
