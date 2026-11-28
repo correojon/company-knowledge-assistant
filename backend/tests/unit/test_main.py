@@ -33,6 +33,10 @@ def test_main_prints_notice_and_runs_uvicorn(
     out = capsys.readouterr().out
     assert "Notice: no .env file found; using built-in defaults" in out
     assert "Database created at schema revision 0002_documents." in out
+    assert (
+        "Recovery: 0 interrupted documents marked failed, "
+        "0 temporary and 0 orphaned files removed." in out
+    )
     assert len(uvicorn_run.calls) == 1
     app, kwargs = uvicorn_run.calls[0]
     assert isinstance(app, FastAPI)

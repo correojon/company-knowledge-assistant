@@ -16,6 +16,7 @@ from app.api.health import router as health_router
 from app.config import Settings
 from app.db import create_db_engine, migrate, prepare_data_dir, vector_smoke_check
 from app.documents.errors import ApiErrorException, ErrorCode
+from app.documents.service import RecoveryReport, recover_interrupted
 from app.llm.base import AvailabilityCache, LLMProvider
 from app.llm.factory import build_provider
 
@@ -28,6 +29,7 @@ class AppState:
     schema_revision: str
     migration_summary: str
     vec_version: str
+    recovery: RecoveryReport
     provider: LLMProvider
     availability: AvailabilityCache
 
@@ -42,6 +44,7 @@ def startup(settings: Settings, provider: LLMProvider | None = None) -> AppState
     try:
         migration = migrate(engine)
         vec_version = vector_smoke_check(engine)
+        recovery = recover_interrupted(engine, settings)
     except BaseException:
         engine.dispose()
         raise
@@ -52,6 +55,7 @@ def startup(settings: Settings, provider: LLMProvider | None = None) -> AppState
         schema_revision=migration.revision,
         migration_summary=migration.summary,
         vec_version=vec_version,
+        recovery=recovery,
         provider=provider,
         availability=AvailabilityCache(provider),
     )

@@ -423,7 +423,7 @@ Web application, as in Feature 001:
   - `test_unlink_failure_still_deletes_row`: with `Path.unlink` monkeypatched to raise, the response is 204 and the log line has no file name.
 
   **Implement** `delete_document(session, id)` in backend/app/documents/service.py, which deletes the row and then unlinks the file, and `DELETE /api/documents/{document_id}` (`deleteDocument`).
-- [ ] T034 [US3] Recovery at startup (FR-011, SC-007, research.md R7). **Test first**, in backend/tests/integration/test_documents_recovery.py:
+- [X] T034 [US3] Recovery at startup (FR-011, SC-007, research.md R7). **Test first**, in backend/tests/integration/test_documents_recovery.py:
   - `test_interrupted_documents_marked_failed`: rows in `pending` and `processing` become `failed` with `interrupted` and `processing was interrupted`, while `ready` rows are untouched.
   - `test_interrupted_reprocess_drops_old_chunks`: a document left in `processing` by a re-process, still holding its previous chunks, ends `failed` with 0 chunk rows and `chunk_count = 0` (data-model.md documents.chunk_count).
   - `test_tmp_emptied`.

@@ -1,6 +1,7 @@
 """Document records and background processing (contracts/ingestion.md, R5, R6)."""
 
 import logging
+import shutil
 import threading
 import time
 from dataclasses import dataclass
@@ -164,6 +165,76 @@ def delete_document(session: Session, document_id: int, files_dir: Path) -> bool
             type(exc).__name__,
         )
     logger.info("document %d: deleted", document_id)
+    return True
+
+
+@dataclass(frozen=True)
+class RecoveryReport:
+    """What ``recover_interrupted`` changed: counts only (R7, R18)."""
+
+    interrupted: int
+    tmp_removed: int
+    orphans_removed: int
+
+    @property
+    def summary(self) -> str:
+        """One line for the startup log."""
+        return (
+            f"Recovery: {self.interrupted} interrupted documents marked failed, "
+            f"{self.tmp_removed} temporary and {self.orphans_removed} orphaned "
+            "files removed."
+        )
+
+
+def recover_interrupted(engine: Engine, settings: Settings) -> RecoveryReport:
+    """Undo what an earlier run left behind (FR-011, SC-007, R7).
+
+    Every ``pending`` or ``processing`` document becomes ``failed / interrupted``
+    and loses its chunks in the same transaction. Then ``tmp/`` is emptied, and
+    any file in ``files/`` that no document row names is removed.
+    """
+    interrupted_ids = select(_documents.c.id).where(
+        _documents.c.status.in_([DocumentStatus.PENDING, DocumentStatus.PROCESSING])
+    )
+    with engine.begin() as connection:
+        connection.execute(
+            delete(_chunks).where(_chunks.c.document_id.in_(interrupted_ids))
+        )
+        interrupted = connection.execute(
+            update(_documents)
+            .where(_documents.c.id.in_(interrupted_ids))
+            .values(
+                status=DocumentStatus.FAILED,
+                failure_code=FailureCode.INTERRUPTED,
+                failure_message=FAILURE_MESSAGES[FailureCode.INTERRUPTED],
+                chunk_count=0,
+                page_count=None,
+                processed_at=datetime.now(UTC),
+            )
+        ).rowcount
+        known = set(connection.scalars(select(_documents.c.sha256)))
+
+    tmp_removed = sum(_remove(entry) for entry in settings.tmp_dir.iterdir())
+    orphans_removed = sum(
+        _remove(entry)
+        for entry in settings.files_dir.iterdir()
+        if entry.name not in known and not entry.is_dir()
+    )
+    report = RecoveryReport(interrupted, tmp_removed, orphans_removed)
+    logger.info(report.summary)
+    return report
+
+
+def _remove(path: Path) -> bool:
+    """Remove a file or folder; a failure is logged with its type only (R18)."""
+    try:
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("startup sweep: entry not removed (%s)", type(exc).__name__)
+        return False
     return True
 
 
