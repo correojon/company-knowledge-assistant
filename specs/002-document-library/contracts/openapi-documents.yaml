@@ -1,0 +1,285 @@
+openapi: 3.1.0
+info:
+  title: Knowledge Assistant API (Feature 002 subset)
+  version: 0.2.0
+  description: >
+    Design contract for the document library. The backend's generated OpenAPI schema
+    (frontend/src/api/openapi.json) is the source of truth once implemented; it must stay
+    compatible with this document. GET /api/health from Feature 001 is unchanged.
+paths:
+  /api/documents:
+    get:
+      operationId: listDocuments
+      summary: Every document in the library, newest first
+      responses:
+        "200":
+          description: Library contents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentList"
+    post:
+      operationId: uploadDocument
+      summary: Upload one file; processing continues in the background
+      description: >
+        One file per request. The file is checked for size, emptiness, type and duplicate
+        content before anything is stored. Accepted files return 202 with status "pending".
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "202":
+          description: Stored; processing will follow
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "409":
+          description: Same content as an existing document (code duplicate)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                code: duplicate
+                message: This file is already in the library as "pump-manual.pdf".
+                existing_document: { id: 3, filename: pump-manual.pdf, status: ready }
+        "413":
+          description: Larger than MAX_UPLOAD_MB (code too_large)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                code: too_large
+                message: The file is larger than the 25 MB limit.
+                existing_document: null
+        "415":
+          description: Not PDF, DOCX, Markdown or plain text, or content does not match the extension (code unsupported_type)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                code: unsupported_type
+                message: "This file type is not supported. Supported types: PDF, DOCX, Markdown (.md, .markdown), plain text (.txt)."
+                existing_document: null
+        "422":
+          description: Empty file (code empty_file) or missing form field (code validation_error)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                code: empty_file
+                message: The file is empty.
+                existing_document: null
+  /api/documents/{document_id}:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    get:
+      operationId: getDocument
+      summary: One document's details
+      responses:
+        "200":
+          description: The document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteDocument
+      summary: Remove the document, its stored file and all of its pieces
+      description: Allowed in any status. A run in progress for this document is discarded.
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/documents/{document_id}/chunks:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    get:
+      operationId: listDocumentChunks
+      summary: The document's pieces in document order, paged
+      parameters:
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: A page of pieces
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChunkPage"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/documents/{document_id}/file:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    get:
+      operationId: downloadDocumentFile
+      summary: The original uploaded file, byte-identical, as an attachment
+      responses:
+        "200":
+          description: >
+            File bytes. Content-Type by file_type (application/pdf,
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document,
+            text/markdown, text/plain). Content-Disposition: attachment with filename and
+            filename* (RFC 5987).
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/documents/{document_id}/reprocess:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      operationId: reprocessDocument
+      summary: Process the stored file again, replacing its pieces
+      responses:
+        "202":
+          description: Re-queued; status is now "pending"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Already pending or processing (code already_processing)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                code: already_processing
+                message: This document is already being processed.
+                existing_document: null
+components:
+  parameters:
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      schema: { type: integer }
+  responses:
+    NotFound:
+      description: No document with this id (code not_found)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    FileType:
+      type: string
+      enum: [pdf, docx, markdown, text]
+    DocumentStatus:
+      type: string
+      enum: [pending, processing, ready, failed]
+    FailureCode:
+      type: string
+      enum: [no_extractable_text, password_protected, unreadable, interrupted]
+    ErrorCode:
+      type: string
+      enum:
+        [duplicate, too_large, unsupported_type, empty_file, already_processing, not_found, validation_error]
+    Document:
+      type: object
+      required:
+        [id, filename, file_type, size_bytes, status, failure_code, failure_message,
+         chunk_count, page_count, uploaded_at, processed_at]
+      properties:
+        id: { type: integer }
+        filename: { type: string }
+        file_type: { $ref: "#/components/schemas/FileType" }
+        size_bytes: { type: integer }
+        status: { $ref: "#/components/schemas/DocumentStatus" }
+        failure_code:
+          anyOf: [{ $ref: "#/components/schemas/FailureCode" }, { type: "null" }]
+        failure_message: { type: [string, "null"] }
+        chunk_count: { type: integer }
+        page_count: { type: [integer, "null"] }
+        uploaded_at: { type: string, format: date-time }
+        processed_at: { type: [string, "null"], format: date-time }
+      examples:
+        - id: 3
+          filename: pump-manual.pdf
+          file_type: pdf
+          size_bytes: 482113
+          status: ready
+          failure_code: null
+          failure_message: null
+          chunk_count: 41
+          page_count: 22
+          uploaded_at: "2026-11-28T10:15:00Z"
+          processed_at: "2026-11-28T10:15:07Z"
+        - id: 4
+          filename: scanned-invoice.pdf
+          file_type: pdf
+          size_bytes: 1203554
+          status: failed
+          failure_code: no_extractable_text
+          failure_message: no extractable text
+          chunk_count: 0
+          page_count: 2
+          uploaded_at: "2026-11-28T10:16:00Z"
+          processed_at: "2026-11-28T10:16:01Z"
+    DocumentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Document" }
+    DocumentRef:
+      type: object
+      required: [id, filename, status]
+      properties:
+        id: { type: integer }
+        filename: { type: string }
+        status: { $ref: "#/components/schemas/DocumentStatus" }
+    Chunk:
+      type: object
+      required: [id, ordinal, text, token_count, heading, page_start, page_end]
+      properties:
+        id: { type: integer }
+        ordinal: { type: integer }
+        text: { type: string }
+        token_count: { type: integer }
+        heading: { type: [string, "null"] }
+        page_start: { type: [integer, "null"] }
+        page_end: { type: [integer, "null"] }
+    ChunkPage:
+      type: object
+      required: [items, total, offset, limit]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Chunk" }
+        total: { type: integer }
+        offset: { type: integer }
+        limit: { type: integer }
+    ApiError:
+      type: object
+      required: [code, message, existing_document]
+      properties:
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        message: { type: string }
+        existing_document:
+          anyOf: [{ $ref: "#/components/schemas/DocumentRef" }, { type: "null" }]

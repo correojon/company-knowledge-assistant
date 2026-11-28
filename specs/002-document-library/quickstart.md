@@ -1,0 +1,107 @@
+# Quickstart and validation: Document Library (Feature 002)
+
+This runbook proves the acceptance scenarios end to end in the running app. Unit and integration tests cover the same scenarios automatically; this guide is for the real-browser check before merge (docs/feature-workflow.md step 7).
+- Endpoint shapes: [contracts/openapi-documents.yaml](contracts/openapi-documents.yaml).
+- Messages and statuses: [data-model.md](data-model.md).
+- Settings: [contracts/configuration.md](contracts/configuration.md).
+
+## Prerequisites
+
+- Feature 001's prerequisites. The app starts with `docker compose up --build`, and the badge shows **Backend: healthy**.
+- The demo files in `samples/` (written for this project and added by this feature, so there are no licensing questions):
+  - `pump-manual.pdf`: text PDF with bookmarks, more than one page
+  - `onboarding.docx`: headings and a table
+  - `release-notes.md`
+  - `glossary.txt`
+  - `scanned-page.pdf`: image only
+- Test files made on the spot:
+  - `printf '' > /tmp/empty.txt`
+  - `head -c 27262976 /dev/urandom > /tmp/big.pdf` (26 MB)
+  - `cp frontend/public/favicon.svg /tmp/fake.pdf`
+
+## Q1. Upload several files and watch them become ready (US1-1 to US1-4, SC-001, SC-002, SC-008)
+
+1. Open http://localhost:5173 and go to **Documents**.
+2. Drag `pump-manual.pdf`, `onboarding.docx`, `release-notes.md` and `glossary.txt` onto the drop area at once.
+
+Expected:
+- Each file shows its own upload progress, then **pending** within 2 s.
+- Each moves to **processing** and then **ready** without a page reload, with each status change visible within 5 s.
+- The PDF is ready in under 30 s.
+- Every row shows name, type, size, upload time and a piece count > 0, newest first.
+
+## Q2. Pieces carry page range and heading (US1-1, US1-2, US1-5, US3-2, SC-003)
+
+Open `pump-manual.pdf`. Expected:
+- Pieces are listed in order, each with text, a page range such as `p. 3` or `pp. 3–4`, and the heading from the PDF's bookmarks.
+- No piece mixes text from two headed sections.
+
+Open `onboarding.docx` and `release-notes.md`. Expected: headings come from the document's headings, and no page range is shown.
+
+From the terminal:
+
+```bash
+curl -s localhost:8000/api/documents/1/chunks?limit=5
+```
+
+Expected: `token_count ≤ 500`, and `page_start`/`page_end` are set for the PDF.
+
+## Q3. Rejections (US2-1 to US2-4, US2-6, SC-005)
+
+Upload each of these from the web interface, one at a time:
+
+| File | Expected message next to the file | Stored? |
+|---|---|---|
+| `pump-manual.pdf` again, renamed to `copy.pdf` | `This file is already in the library as "pump-manual.pdf".` | no |
+| `/tmp/fake.pdf` (an SVG renamed) | `This file type is not supported. Supported types: …` | no |
+| any `.xlsx` | same unsupported message | no |
+| `/tmp/big.pdf` | `The file is larger than the 25 MB limit.` | no |
+| `/tmp/empty.txt` | `The file is empty.` | no |
+
+Then:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -F file=@/tmp/big.pdf localhost:8000/api/documents
+```
+
+Expected: `413`. The same command with `/tmp/fake.pdf` prints `415`.
+
+Also check `docker compose exec backend ls /data/files | wc -l`. Expected: the count is unchanged by these uploads.
+
+## Q4. Image-only PDF fails clearly (US2-5, SC-006)
+
+Upload `scanned-page.pdf`. Expected: it ends as **failed** with `no extractable text`, stays in the library, and can be deleted.
+
+## Q5. Download, re-process, delete (US3-3 to US3-7, SC-007, SC-009)
+
+1. **Download.** From the detail view of `pump-manual.pdf`, choose **Download**. Then run `cmp ~/Downloads/pump-manual.pdf samples/pump-manual.pdf`. Expected: no output (byte-identical), and the file has its original name.
+2. **Re-process.** Choose **Re-process** on `pump-manual.pdf`. Expected: it goes through processing back to ready, with the same piece count. While it is pending or processing, **Re-process** is disabled.
+3. **Delete.** Delete `glossary.txt` and confirm the dialog. Expected:
+   - It disappears from the library.
+   - `docker compose exec backend sh -c 'ls /data/files | wc -l'` drops by one.
+   - Uploading `glossary.txt` again is accepted (not reported as a duplicate).
+4. **Delete during processing.** Upload a large text PDF and delete it while it shows **processing**. Expected: it does not come back once processing would have finished, and no pieces remain for it:
+
+   ```bash
+   curl -s localhost:8000/api/documents                       # not listed
+   curl -s -o /dev/null -w '%{http_code}\n' localhost:8000/api/documents/<id>/chunks   # 404
+   ```
+
+## Q6. Restart during processing (FR-011)
+
+Upload a large PDF and run `docker compose restart backend` while it is **processing**. Expected: after the restart it shows **failed** with `processing was interrupted`. Re-process brings it to ready.
+
+## Q7. Configuration (FR-005, FR-008)
+
+1. Set `MAX_UPLOAD_MB=1` in `.env` and run `docker compose up -d backend`. Upload `pump-manual.pdf` (> 1 MB) under a new name. Expected: `The file is larger than the 1 MB limit.`
+2. Set `CHUNK_OVERLAP_TOKENS=500`. Expected: the backend refuses to start with `Invalid configuration: CHUNK_OVERLAP_TOKENS must be less than CHUNK_TARGET_TOKENS.`
+
+## Q8. Automated checks (Constitution IV, IX)
+
+```bash
+cd backend && uv run pytest && uv run ruff check .
+cd frontend && npm test && npm run lint && npm run build
+cd frontend && npm run gen:api && git diff --exit-code -- src/api   # contract is fresh
+```
+
+Expected: all pass, offline.
