@@ -86,7 +86,7 @@ Web application, as in Feature 001:
   - In backend/app/documents/models.py, the SQLModel tables `Document` and `Chunk`, and the `FileType`, `DocumentStatus` and `FailureCode` str-enums.
   - In backend/migrations/versions/0002_documents.py, the explicit DDL. Use batch-safe operations (`render_as_batch` is on), and give `downgrade` the drops.
   - Import the models in backend/migrations/env.py, so `SQLModel.metadata` knows them.
-- [ ] T006 [P] Codes and fixed messages (data-model.md "Failure codes and fixed messages" and "Upload rejection codes", research.md R18).
+- [X] T006 [P] Codes and fixed messages (data-model.md "Failure codes and fixed messages" and "Upload rejection codes", research.md R18).
 
   **Test first**, in backend/tests/unit/test_errors.py:
   - Each `FailureCode` maps to its exact message.
