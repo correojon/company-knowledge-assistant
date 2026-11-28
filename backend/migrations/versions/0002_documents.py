@@ -45,6 +45,7 @@ def upgrade() -> None:
             "(status = 'failed') = (failure_message IS NOT NULL)",
             name="ck_documents_failure_message",
         ),
+        sqlite_autoincrement=True,
     )
     op.create_index(
         "ix_documents_uploaded_at_id",
@@ -76,6 +77,7 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "(page_start IS NULL) = (page_end IS NULL)", name="ck_chunks_page_pair"
         ),
+        sqlite_autoincrement=True,
     )
 
 

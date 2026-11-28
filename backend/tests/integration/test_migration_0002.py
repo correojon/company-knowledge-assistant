@@ -70,8 +70,8 @@ def _insert_chunk(
     ordinal: int = 0,
     page_start: int | None = None,
     page_end: int | None = None,
-) -> None:
-    conn.execute(
+) -> int:
+    result = conn.execute(
         text(
             "INSERT INTO chunks (document_id, ordinal, text, token_count, heading, "
             "page_start, page_end) VALUES (:document_id, :ordinal, 'Some text.', 3, "
@@ -84,6 +84,8 @@ def _insert_chunk(
             "page_end": page_end,
         },
     )
+    assert result.lastrowid is not None
+    return result.lastrowid
 
 
 def test_upgrade_from_baseline_keeps_existing_db(engine: Engine) -> None:
@@ -195,6 +197,30 @@ def test_chunks_cascade_on_document_delete(migrated: Engine) -> None:
 
     with migrated.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM chunks")).scalar_one() == 0
+
+
+def test_ids_not_reused_after_delete(migrated: Engine) -> None:
+    """AUTOINCREMENT: Feature 003's index rows key on chunk ids (data-model.md)."""
+    with migrated.begin() as conn:
+        first = _insert_document(conn)
+        first_chunk = _insert_chunk(conn, first)
+        conn.execute(text("DELETE FROM documents WHERE id = :id"), {"id": first})
+        second = _insert_document(conn)
+        second_chunk = _insert_chunk(conn, second)
+
+    assert second > first
+    assert second_chunk > first_chunk
+
+
+def test_models_declare_autoincrement() -> None:
+    from sqlalchemy.dialects import sqlite
+    from sqlalchemy.schema import CreateTable
+
+    from app.documents.models import Chunk, Document
+
+    for table in (Document.__table__, Chunk.__table__):
+        ddl = str(CreateTable(table).compile(dialect=sqlite.dialect()))  # type: ignore[arg-type]
+        assert "AUTOINCREMENT" in ddl, table.name
 
 
 def test_chunk_ordinal_unique_per_document(migrated: Engine) -> None:

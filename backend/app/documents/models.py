@@ -59,6 +59,8 @@ class Document(SQLModel, table=True):
             name="ck_documents_failure_message",
         ),
         UniqueConstraint("sha256", name="uq_documents_sha256"),
+        # Never reuse ids of deleted rows (data-model.md).
+        {"sqlite_autoincrement": True},
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -83,6 +85,8 @@ class Chunk(SQLModel, table=True):
             "(page_start IS NULL) = (page_end IS NULL)", name="ck_chunks_page_pair"
         ),
         UniqueConstraint("document_id", "ordinal", name="uq_chunks_document_ordinal"),
+        # Feature 003's index rows key on chunk ids, so they are never reused.
+        {"sqlite_autoincrement": True},
     )
 
     id: int | None = Field(default=None, primary_key=True)
