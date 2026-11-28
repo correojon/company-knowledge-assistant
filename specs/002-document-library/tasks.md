@@ -266,7 +266,7 @@ Web application, as in Feature 001:
   **Implement**:
   - `create_document(session, received, filename, file_type)` in backend/app/documents/service.py.
   - `POST /api/documents` in backend/app/api/documents.py: multipart `file: UploadFile`, then `receive_upload`, `sniff`, `commit_file`, insert, `BackgroundTasks.add_task(process_document, …)`, and `202`. For now, a `None` type returns a plain 415; US2 completes it.
-- [ ] T020 [US1] Background processing (US1-1, US1-3, FR-006, FR-007, FR-012, SC-002, SC-003, research.md R5, R6, R18, data-model.md "Document status transitions", and data-model.md documents.status, documents.chunk_count, documents.page_count, documents.processed_at and documents.attempt).
+- [X] T020 [US1] Background processing (US1-1, US1-3, FR-006, FR-007, FR-012, SC-002, SC-003, research.md R5, R6, R18, data-model.md "Document status transitions", and data-model.md documents.status, documents.chunk_count, documents.page_count, documents.processed_at and documents.attempt).
 
   **Test first**, in backend/tests/integration/test_documents_processing.py, with uploads through `TestClient` so the background tasks run:
   - `test_pdf_reaches_ready_with_page_and_heading`: every chunk has `page_start ≤ page_end`, the bookmark headings are present, `chunk_count` equals the number of rows, and `processed_at` is set. Each chunk's first sentence is found in the text of its `page_start` page, and its last sentence in the text of its `page_end` page, with whitespace normalised (SC-003).
