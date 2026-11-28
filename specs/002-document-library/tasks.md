@@ -393,7 +393,7 @@ Web application, as in Feature 001:
 
 **Independent Test**: quickstart.md Q5 and Q6. Open a document, download it byte-identical, re-process it to the same piece count, delete another and upload it again without a duplicate error.
 
-- [ ] T030 [US3] Document detail and pieces (US3-2, FR-015, research.md R14, contracts/openapi-documents.yaml `getDocument` and `listDocumentChunks`). **Test first**, in backend/tests/integration/test_documents_library.py:
+- [X] T030 [US3] Document detail and pieces (US3-2, FR-015, research.md R14, contracts/openapi-documents.yaml `getDocument` and `listDocumentChunks`). **Test first**, in backend/tests/integration/test_documents_library.py:
   - `test_get_document`.
   - `test_get_unknown_404_not_found`.
   - `test_chunks_in_order_paged`: `offset` and `limit`, `total` correct, `ordinal` ascending.

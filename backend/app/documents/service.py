@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, Update, delete, insert, select, update
+from sqlalchemy import Engine, Update, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col
 
@@ -79,6 +79,27 @@ def list_documents(session: Session) -> list[Document]:
         col(Document.uploaded_at).desc(), col(Document.id).desc()
     )
     return list(session.scalars(statement))
+
+
+def get_document(session: Session, document_id: int) -> Document | None:
+    return session.get(Document, document_id)
+
+
+def list_chunks(
+    session: Session, document_id: int, offset: int, limit: int
+) -> tuple[list[Chunk], int]:
+    """One page of the document's pieces in document order, and their total (R14)."""
+    total = session.scalar(
+        select(func.count()).select_from(Chunk).where(Chunk.document_id == document_id)
+    )
+    statement = (
+        select(Chunk)
+        .where(Chunk.document_id == document_id)
+        .order_by(col(Chunk.ordinal))
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(session.scalars(statement)), total or 0
 
 
 @dataclass(frozen=True)

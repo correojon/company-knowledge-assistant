@@ -35,6 +35,7 @@ UNSUPPORTED_TYPE_MESSAGE = (
     "Markdown (.md, .markdown), plain text (.txt)."
 )
 EMPTY_FILE_MESSAGE = "The file is empty."
+NOT_FOUND_MESSAGE = "No such document."
 
 
 def duplicate_message(filename: str, status: DocumentStatus) -> str:

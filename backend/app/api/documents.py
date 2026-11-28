@@ -11,6 +11,7 @@ from typing import Annotated, Any
 from fastapi import (
     APIRouter,
     BackgroundTasks,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -24,6 +25,7 @@ from app.config import Settings
 from app.documents import models, service
 from app.documents.errors import (
     EMPTY_FILE_MESSAGE,
+    NOT_FOUND_MESSAGE,
     UNSUPPORTED_TYPE_MESSAGE,
     ApiErrorException,
     ErrorCode,
@@ -161,6 +163,55 @@ def list_documents(session: SessionDep) -> DocumentList:
     """Every document, newest upload first; the id breaks ties (FR-013)."""
     return DocumentList(
         items=[Document.model_validate(d) for d in service.list_documents(session)]
+    )
+
+
+_NOT_FOUND_RESPONSES: dict[int | str, dict[str, Any]] = {
+    status.HTTP_404_NOT_FOUND: {
+        "model": ApiError,
+        "description": "No document with this id (code not_found)",
+    }
+}
+
+
+def _require_document(session: SessionDep, document_id: int) -> models.Document:
+    document = service.get_document(session, document_id)
+    if document is None:
+        raise ApiErrorException(
+            status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE
+        )
+    return document
+
+
+@router.get(
+    "/documents/{document_id}",
+    operation_id="getDocument",
+    summary="One document's details",
+    responses=_NOT_FOUND_RESPONSES,
+)
+def get_document(document_id: int, session: SessionDep) -> Document:
+    return Document.model_validate(_require_document(session, document_id))
+
+
+@router.get(
+    "/documents/{document_id}/chunks",
+    operation_id="listDocumentChunks",
+    summary="The document's pieces in document order, paged",
+    responses=_NOT_FOUND_RESPONSES,
+)
+def list_document_chunks(
+    document_id: int,
+    session: SessionDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> ChunkPage:
+    _require_document(session, document_id)
+    chunks, total = service.list_chunks(session, document_id, offset, limit)
+    return ChunkPage(
+        items=[Chunk.model_validate(c) for c in chunks],
+        total=total,
+        offset=offset,
+        limit=limit,
     )
 
 

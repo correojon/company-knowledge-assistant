@@ -44,6 +44,10 @@ def _app_with_probes(app_factory: AppFactory) -> FastAPI:
     app.add_api_route("/api/documents/_int/{document_id}", needs_int)
     app.add_api_route("/api/_elsewhere/{document_id}", needs_int)
     app.add_api_route("/api/documents/_session", session_probe)
+    # Match the probes before the real ``/api/documents/{document_id}`` routes.
+    probes = app.router.routes[-5:]
+    del app.router.routes[-5:]
+    app.router.routes[:0] = probes
     return app
 
 
