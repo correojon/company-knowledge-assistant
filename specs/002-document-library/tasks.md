@@ -250,7 +250,7 @@ Web application, as in Feature 001:
   - `test_bookmarks_take_precedence_over_fonts`.
 
   **Implement** the body-size calculation and the heading rule in backend/app/documents/parsers/pdf.py.
-- [ ] T018 [US1] Store an upload (FR-003, FR-018, research.md R2, data-model.md documents.sha256 and documents.size_bytes). **Test first**, in backend/tests/unit/test_storage.py:
+- [X] T018 [US1] Store an upload (FR-003, FR-018, research.md R2, data-model.md documents.sha256 and documents.size_bytes). **Test first**, in backend/tests/unit/test_storage.py:
   - `test_store_streams_to_tmp_then_files`: the result has the SHA-256, the size and the path `files/<sha256>`, and `tmp/` is empty afterwards.
   - `test_store_failure_cleans_tmp`: if the rename fails, nothing is left in `tmp/` or `files/`.
 
