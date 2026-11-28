@@ -24,6 +24,7 @@ from tests.fixtures.builders import (
     Heading,
     Paragraph,
     docx_file,
+    image_only_pdf,
     long_pdf,
     markdown_file,
     text_file,
@@ -175,6 +176,26 @@ def test_one_failure_does_not_affect_others(client: TestClient, tmp_path: Path) 
     assert failed.chunk_count == 0
     assert failed.processed_at is not None
     assert _chunks(client, broken) == []
+
+
+def test_failed_documents_listed_with_message(
+    client: TestClient, tmp_path: Path
+) -> None:
+    ready = _upload(client, text_file(tmp_path / "note.txt", b"A short note.\n"))
+    scanned = _upload(client, image_only_pdf(tmp_path / "scan.pdf"))
+
+    response = client.get("/api/documents")
+
+    assert response.status_code == 200
+    listed = {item["id"]: item for item in response.json()["items"]}
+    assert listed[ready]["status"] == "ready"
+    failed = listed[scanned]
+    assert failed["filename"] == "scan.pdf"
+    assert failed["status"] == "failed"
+    assert failed["failure_code"] == "no_extractable_text"
+    assert failed["failure_message"] == "no extractable text"
+    assert failed["chunk_count"] == 0
+    assert _chunks(client, scanned) == []
 
 
 def test_processing_is_serial(

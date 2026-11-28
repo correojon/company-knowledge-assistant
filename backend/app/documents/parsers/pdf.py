@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pymupdf
 
-from app.documents.parsers import ParseResult, Section
+from app.documents.models import FailureCode
+from app.documents.parsers import ParseError, ParseResult, Section
 
 _BOLD_FLAG = 16
 _TEXT_BLOCK = 0
@@ -44,13 +45,25 @@ _Position = tuple[int, int | None, int | None]
 
 
 def parse(path: Path) -> ParseResult:
-    with pymupdf.open(path) as doc:
-        page_count = doc.page_count
-        pages = [_read_page(number, page) for number, page in enumerate(doc, 1)]
-        toc = doc.get_toc()
+    try:
+        doc = pymupdf.open(path)
+    except (pymupdf.FileDataError, RuntimeError) as exc:
+        raise ParseError(FailureCode.UNREADABLE) from exc
+    with doc:
+        if doc.needs_pass:
+            raise ParseError(FailureCode.PASSWORD_PROTECTED)
+        try:
+            page_count = doc.page_count
+            pages = [_read_page(number, page) for number, page in enumerate(doc, 1)]
+            toc = doc.get_toc()
+        except RuntimeError as exc:  # PyMuPDF's errors, FileDataError included
+            raise ParseError(FailureCode.UNREADABLE) from exc
 
     headings = _bookmark_positions(pages, toc) if toc else _font_positions(pages)
-    return ParseResult(sections=_sections(pages, headings), page_count=page_count)
+    sections = _sections(pages, headings)
+    if not sections:
+        raise ParseError(FailureCode.NO_EXTRACTABLE_TEXT)
+    return ParseResult(sections=sections, page_count=page_count)
 
 
 def _read_page(number: int, page: pymupdf.Page) -> _Page:

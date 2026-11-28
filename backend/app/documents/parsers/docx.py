@@ -1,14 +1,17 @@
 """DOCX parser (research.md R9)."""
 
+import zipfile
 from pathlib import Path
 
 import docx
+from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
 from app.documents.models import FailureCode
 from app.documents.parsers import ParseError, ParseResult, Section
+from app.documents.sniff import OLE_MAGIC
 
 # Built-in style IDs, which stay the same when Word localises or renames the style.
 _HEADING_STYLE_IDS = frozenset({"Title", *(f"Heading{n}" for n in range(1, 10))})
@@ -17,7 +20,20 @@ _BLOCK_SEPARATOR = "\n\n"
 
 
 def parse(path: Path) -> ParseResult:
-    document = docx.Document(str(path))
+    with path.open("rb") as handle:
+        # Sniffing lets an OLE container through only when it holds an encrypted
+        # package (R3), so reaching here with one means password protection.
+        if handle.read(len(OLE_MAGIC)) == OLE_MAGIC:
+            raise ParseError(FailureCode.PASSWORD_PROTECTED)
+    try:
+        document = docx.Document(str(path))
+    except (zipfile.BadZipFile, PackageNotFoundError, KeyError, OSError) as exc:
+        code = (
+            FailureCode.PASSWORD_PROTECTED
+            if "encrypt" in str(exc).lower()
+            else FailureCode.UNREADABLE
+        )
+        raise ParseError(code) from exc
 
     sections: list[Section] = []
     heading: str | None = None

@@ -357,7 +357,7 @@ Web application, as in Feature 001:
   - `test_duplicate_leaves_no_extra_file`.
 
   **Implement** the lookup by hash before inserting, plus catching the unique-constraint `IntegrityError` on insert, which re-reads the winner. Discard the temp file on 409.
-- [ ] T028 [US2] Processing failures (US2-5, FR-009, FR-010, SC-006, the password-protected and corrupt-file edge cases).
+- [X] T028 [US2] Processing failures (US2-5, FR-009, FR-010, SC-006, the password-protected and corrupt-file edge cases).
 
   **Test first**:
   - backend/tests/unit/test_parser_pdf.py:

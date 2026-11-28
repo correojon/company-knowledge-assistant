@@ -160,3 +160,22 @@ def test_no_body_text_has_no_extractable_text(
         _parse(tmp_path, blocks)
 
     assert caught.value.code is FailureCode.NO_EXTRACTABLE_TEXT
+
+
+def test_ole_container_raises_password_protected(tmp_path: Path) -> None:
+    with pytest.raises(ParseError) as caught:
+        docx_parser.parse(builders.encrypted_docx(tmp_path / "secret.docx"))
+
+    assert caught.value.code is FailureCode.PASSWORD_PROTECTED
+
+
+@pytest.mark.parametrize("cut", ["truncated", "not_a_zip"])
+def test_bad_zip_raises_unreadable(tmp_path: Path, cut: str) -> None:
+    path = builders.docx_file(tmp_path / "doc.docx", [Paragraph("Some text.")])
+    data = path.read_bytes()
+    path.write_bytes(data[: len(data) // 2] if cut == "truncated" else b"PK\x03\x04")
+
+    with pytest.raises(ParseError) as caught:
+        docx_parser.parse(path)
+
+    assert caught.value.code is FailureCode.UNREADABLE

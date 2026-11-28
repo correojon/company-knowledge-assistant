@@ -3,8 +3,11 @@
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from app.documents.chunking import split_sentences
-from app.documents.parsers import ParseResult, Section
+from app.documents.models import FailureCode
+from app.documents.parsers import ParseError, ParseResult, Section
 from app.documents.parsers import pdf as pdf_parser
 from tests.fixtures import builders
 from tests.fixtures.builders import HeadingStyle, TocEntry
@@ -216,3 +219,27 @@ def test_bookmarks_take_precedence_over_fonts(tmp_path: Path) -> None:
             page_marks=((0, 1),),
         ),
     )
+
+
+def _parse_error(path: Path) -> FailureCode:
+    with pytest.raises(ParseError) as caught:
+        pdf_parser.parse(path)
+    return caught.value.code
+
+
+def test_image_only_raises_no_extractable_text(tmp_path: Path) -> None:
+    path = builders.image_only_pdf(tmp_path / "scan.pdf")
+
+    assert _parse_error(path) is FailureCode.NO_EXTRACTABLE_TEXT
+
+
+def test_encrypted_raises_password_protected(tmp_path: Path) -> None:
+    path = builders.encrypted_pdf(tmp_path / "secret.pdf")
+
+    assert _parse_error(path) is FailureCode.PASSWORD_PROTECTED
+
+
+def test_truncated_raises_unreadable(tmp_path: Path) -> None:
+    path = builders.truncated_pdf(tmp_path / "broken.pdf")
+
+    assert _parse_error(path) is FailureCode.UNREADABLE

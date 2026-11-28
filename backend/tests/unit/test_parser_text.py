@@ -44,7 +44,7 @@ def test_whitespace_only_has_no_extractable_text(tmp_path: Path, data: bytes) ->
     assert caught.value.code is FailureCode.NO_EXTRACTABLE_TEXT
 
 
-def test_bytes_invalid_in_utf8_and_cp1252_are_unreadable(tmp_path: Path) -> None:
+def test_undecodable_raises_unreadable(tmp_path: Path) -> None:
     # 0x81 is undefined in cp1252 and is not a valid UTF-8 start byte.
     with pytest.raises(ParseError) as caught:
         _parse(tmp_path, b"abc \x81 def")
