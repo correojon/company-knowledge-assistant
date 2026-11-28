@@ -211,7 +211,7 @@ Web application, as in Feature 001:
   - Whitespace only raises `ParseError(no_extractable_text)`.
 
   **Implement** `parse` in backend/app/documents/parsers/text.py, replacing T012's stub.
-- [ ] T014 [P] [US1] Markdown parser (US1-2, FR-007, research.md R9).
+- [X] T014 [P] [US1] Markdown parser (US1-2, FR-007, research.md R9).
 
   **Test first**, in backend/tests/unit/test_parser_markdown.py:
   - ATX and setext headings start sections and give `heading` text without `#`.
