@@ -21,12 +21,13 @@ from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from app.api.deps import EngineDep, SessionDep, SettingsDep
 from app.config import Settings
-from app.documents import service
+from app.documents import models, service
 from app.documents.errors import (
     EMPTY_FILE_MESSAGE,
     UNSUPPORTED_TYPE_MESSAGE,
     ApiErrorException,
     ErrorCode,
+    duplicate_message,
     too_large_message,
 )
 from app.documents.models import DocumentStatus, FailureCode, FileType
@@ -129,6 +130,15 @@ def _reject_oversized_request(request: Request) -> None:
         raise _too_large(settings)
 
 
+def _duplicate(existing: models.Document) -> ApiErrorException:
+    return ApiErrorException(
+        status.HTTP_409_CONFLICT,
+        ErrorCode.DUPLICATE,
+        duplicate_message(existing.filename, existing.status),
+        DocumentRef.model_validate(existing),
+    )
+
+
 class _SizeCheckedRoute(APIRoute):
     """Checks ``Content-Length`` before FastAPI reads and parses the body."""
 
@@ -188,8 +198,17 @@ def upload_document(
             ErrorCode.UNSUPPORTED_TYPE,
             UNSUPPORTED_TYPE_MESSAGE,
         )
+    existing = service.find_by_sha256(session, received.sha256)
+    if existing is not None:
+        discard(received)
+        raise _duplicate(existing)
+    # A concurrent upload of the same bytes may commit the same ``files/<sha256>``;
+    # the bytes are identical, so the winner's file stays valid either way.
     commit_file(received, settings.files_dir)
-    document = service.create_document(session, received, filename, file_type)
+    try:
+        document = service.create_document(session, received, filename, file_type)
+    except service.DuplicateDocumentError as clash:
+        raise _duplicate(clash.existing) from None
     assert document.id is not None
     background.add_task(
         service.process_document, engine, settings, document.id, attempt=0

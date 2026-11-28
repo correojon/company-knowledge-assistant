@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -15,7 +16,8 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app.documents import service
-from app.documents.models import Document
+from app.documents.errors import FAILURE_MESSAGES
+from app.documents.models import Document, DocumentStatus, FailureCode
 from tests.fixtures.builders import (
     Heading,
     Paragraph,
@@ -360,3 +362,148 @@ def test_missing_file_field_422_validation_error(
         assert body["existing_document"] is None
         assert_nothing_stored(client, tmp_path)
     assert calls == []
+
+
+def _upload(client: TestClient, filename: str, content: bytes) -> Any:
+    return client.post("/api/documents", files={"file": (filename, content)})
+
+
+def _mark_failed(client: TestClient, document_id: int) -> None:
+    with Session(client.app.state.app_state.engine) as session:  # type: ignore[attr-defined]
+        document = session.get(Document, document_id)
+        assert document is not None
+        document.status = DocumentStatus.FAILED
+        document.failure_code = FailureCode.NO_EXTRACTABLE_TEXT
+        document.failure_message = FAILURE_MESSAGES[FailureCode.NO_EXTRACTABLE_TEXT]
+        session.add(document)
+        session.commit()
+
+
+def _rows(client: TestClient) -> list[Document]:
+    with Session(client.app.state.app_state.engine) as session:  # type: ignore[attr-defined]
+        return list(session.exec(select(Document)).all())
+
+
+def test_duplicate_any_name_409_names_existing(
+    app_factory: AppFactory, tmp_path: Path, calls: Calls
+) -> None:
+    source = tmp_path / "sources" / "manual.pdf"
+    source.parent.mkdir()
+    text_pdf(source, pages=["The pump runs at 3 bar."])
+    content = source.read_bytes()
+
+    with TestClient(app_factory()) as client:
+        first = _upload(client, "manual.pdf", content)
+        assert first.status_code == 202
+        response = _upload(client, "other-name.pdf", content)
+        assert len(_rows(client)) == 1
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "code": "duplicate",
+        "message": 'This file is already in the library as "manual.pdf".',
+        "existing_document": {
+            "id": first.json()["id"],
+            "filename": "manual.pdf",
+            "status": "pending",
+        },
+    }
+    assert calls == [("process", first.json()["id"], 0)]
+
+
+def test_duplicate_of_failed_suggests_reprocess(
+    app_factory: AppFactory, calls: Calls
+) -> None:
+    content = b"Words that failed once.\n"
+
+    with TestClient(app_factory()) as client:
+        first = _upload(client, "notes.txt", content)
+        assert first.status_code == 202
+        _mark_failed(client, first.json()["id"])
+        response = _upload(client, "copy.txt", content)
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "duplicate"
+    assert body["message"] == (
+        'This file is already in the library as "notes.txt". Re-process it instead.'
+    )
+    assert body["existing_document"] == {
+        "id": first.json()["id"],
+        "filename": "notes.txt",
+        "status": "failed",
+    }
+
+
+def test_same_file_twice_concurrently_one_wins(
+    app_factory: AppFactory,
+    tmp_path: Path,
+    calls: Calls,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    content = b"Dropped twice in one batch.\n"
+    # Both requests pass the lookup before either inserts, so the insert's
+    # unique constraint has to decide (research.md R4).
+    barrier = threading.Barrier(2, timeout=10)
+    original = service.find_by_sha256
+    lookups = 0
+
+    def find_then_wait(session: Session, sha256: str) -> Document | None:
+        nonlocal lookups
+        found = original(session, sha256)
+        lookups += 1
+        if lookups <= 2:  # Only the pre-insert lookups, not the re-read.
+            barrier.wait()
+        return found
+
+    monkeypatch.setattr(service, "find_by_sha256", find_then_wait)
+    responses: dict[str, Any] = {}
+
+    with TestClient(app_factory()) as client:
+
+        def send(name: str) -> None:
+            responses[name] = _upload(client, name, content)
+
+        threads = [threading.Thread(target=send, args=(n,)) for n in ("a.txt", "b.txt")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        rows = _rows(client)
+        files = list(_files_dir(tmp_path).iterdir())
+        temps = list(_tmp_dir(tmp_path).iterdir())
+
+    codes = sorted(r.status_code for r in responses.values())
+    assert codes == [202, 409]
+    winner = next(r for r in responses.values() if r.status_code == 202).json()
+    loser = next(r for r in responses.values() if r.status_code == 409).json()
+    assert loser["code"] == "duplicate"
+    assert loser["existing_document"] == {
+        "id": winner["id"],
+        "filename": winner["filename"],
+        "status": "pending",
+    }
+    assert loser["message"] == (
+        f'This file is already in the library as "{winner["filename"]}".'
+    )
+    assert [row.id for row in rows] == [winner["id"]]
+    assert files == [_files_dir(tmp_path) / hashlib.sha256(content).hexdigest()]
+    assert files[0].read_bytes() == content
+    assert temps == []
+    assert calls == [("process", winner["id"], 0)]
+
+
+def test_duplicate_leaves_no_extra_file(
+    app_factory: AppFactory, tmp_path: Path, calls: Calls
+) -> None:
+    content = b"Only one copy is kept.\n"
+
+    with TestClient(app_factory()) as client:
+        assert _upload(client, "one.txt", content).status_code == 202
+        assert _upload(client, "two.txt", content).status_code == 409
+        assert len(_rows(client)) == 1
+
+    stored = _files_dir(tmp_path) / hashlib.sha256(content).hexdigest()
+    assert list(_files_dir(tmp_path).iterdir()) == [stored]
+    assert stored.read_bytes() == content
+    assert list(_tmp_dir(tmp_path).iterdir()) == []

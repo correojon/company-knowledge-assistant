@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import Engine, Update, delete, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col
 
 from app.config import Settings
@@ -31,10 +32,27 @@ _documents = Document.__table__
 _chunks = Chunk.__table__
 
 
+class DuplicateDocumentError(Exception):
+    """An upload's bytes match ``existing``, a document already in the library."""
+
+    def __init__(self, existing: Document) -> None:
+        super().__init__(existing.id)
+        self.existing = existing
+
+
+def find_by_sha256(session: Session, sha256: str) -> Document | None:
+    """The document with exactly these bytes, if the library has one (R4)."""
+    return session.scalars(select(Document).where(Document.sha256 == sha256)).first()
+
+
 def create_document(
     session: Session, received: Received, filename: str, file_type: FileType
 ) -> Document:
-    """Insert a ``pending`` row for a stored upload and return it, refreshed."""
+    """Insert a ``pending`` row for a stored upload and return it, refreshed.
+
+    Raises ``DuplicateDocumentError`` naming the winner when a concurrent upload
+    of the same bytes inserted first (the unique index on ``sha256`` decides).
+    """
     document = Document(
         filename=filename,
         file_type=file_type,
@@ -43,7 +61,14 @@ def create_document(
         status=DocumentStatus.PENDING,
     )
     session.add(document)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        existing = find_by_sha256(session, received.sha256)
+        if existing is None:
+            raise
+        raise DuplicateDocumentError(existing) from None
     session.refresh(document)
     return document
 

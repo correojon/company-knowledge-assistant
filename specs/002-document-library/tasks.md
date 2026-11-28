@@ -350,7 +350,7 @@ Web application, as in Feature 001:
   - Each test also uses `assert_nothing_stored()`.
 
   **Implement** the size-0 check before `sniff`, and turn a `None` type into `ApiErrorException(415, unsupported_type, …)`, replacing T019's plain 415.
-- [ ] T027 [US2] Duplicates (US2-1, FR-004, research.md R4, data-model.md documents.sha256). **Test first**, in backend/tests/integration/test_documents_upload.py:
+- [X] T027 [US2] Duplicates (US2-1, FR-004, research.md R4, data-model.md documents.sha256). **Test first**, in backend/tests/integration/test_documents_upload.py:
   - `test_duplicate_any_name_409_names_existing`: the same bytes as `other-name.pdf` give 409, `existing_document {id, filename, status}`, and `This file is already in the library as "<filename>".`
   - `test_duplicate_of_failed_suggests_reprocess`.
   - `test_same_file_twice_concurrently_one_wins`: two threads upload the same bytes; one gets 202, the other 409, and one row exists.
