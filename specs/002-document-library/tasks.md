@@ -171,7 +171,7 @@ Web application, as in Feature 001:
   - `test_no_overlap_across_headings`.
 
   **Implement** `ChunkDraft` and `chunk(sections, *, target_tokens, overlap_tokens, count_tokens=approx_token_count)` in backend/app/documents/chunking.py.
-- [ ] T012 Parser types and test-file builders (contracts/ingestion.md "Parsers", research.md R17).
+- [X] T012 Parser types and test-file builders (contracts/ingestion.md "Parsers", research.md R17).
 
   **Implement**:
   - In backend/app/documents/parsers/__init__.py: `Section`, `ParseResult`, `ParseError(code)` and `parse(path, file_type)`, which dispatches by `file_type` to `pdf.parse`, `docx.parse`, `markdown.parse` and `text.parse`.
