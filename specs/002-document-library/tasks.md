@@ -461,7 +461,7 @@ Web application, as in Feature 001:
   - Assert that no captured record contains either.
 
   Fix any log call in backend/app/documents/ or backend/app/api/documents.py that leaks either.
-- [ ] T039 [P] ADR-002 (Constitution VII). Write docs/adr/002-pdf-extraction.md in the ADR-001 format: Status, Date, Feature, Context, Decision, Consequences, Alternatives. It covers:
+- [X] T039 [P] ADR-002 (Constitution VII). Write docs/adr/002-pdf-extraction.md in the ADR-001 format: Status, Date, Feature, Context, Decision, Consequences, Alternatives. It covers:
   - PyMuPDF over pypdf and pdfplumber (research.md R8), and its AGPL-3.0 license with what that means for this MIT repository and its forks
   - bookmark-first heading detection with the font fallback
   - serial processing because PyMuPDF is not thread-safe
