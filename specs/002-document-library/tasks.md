@@ -148,7 +148,7 @@ Web application, as in Feature 001:
   - `""` and `"..."` → `untitled`
 
   **Implement** `sanitize_filename(raw: str) -> str` in backend/app/documents/storage.py.
-- [ ] T010 [P] Token counter and sentence splitter (research.md R10 step 2, R11; contracts/ingestion.md).
+- [X] T010 [P] Token counter and sentence splitter (research.md R10 step 2, R11; contracts/ingestion.md).
 
   **Test first**, in backend/tests/unit/test_sentences.py:
   - `"".join(split_sentences(t)) == t` for every fixture text.
@@ -158,7 +158,7 @@ Web application, as in Feature 001:
   **And**, in backend/tests/unit/test_token_count.py:
   - `approx_token_count("")` is 0.
   - The count is deterministic.
-  - `"Hello, world."` gives `ceil(5 × 1.3)`.
+  - `"Hello, world."` gives `ceil(4 × 1.3)` = 6 (2 word runs plus 2 punctuation characters, R11).
 
   **Implement** `TokenCounter`, `approx_token_count` and `split_sentences` in backend/app/documents/chunking.py.
 - [ ] T011 Chunker (FR-008, clarifications Q2–Q4, SC-004, research.md R10, contracts/ingestion.md "Chunker", data-model.md chunks.ordinal, chunks.token_count, chunks.heading, chunks.page_start and chunks.page_end).
