@@ -106,6 +106,12 @@ def list_documents(session: SessionDep) -> DocumentList:
     status_code=status.HTTP_202_ACCEPTED,
     operation_id="uploadDocument",
     summary="Upload one file; processing continues in the background",
+    responses={
+        status.HTTP_409_CONFLICT: {"model": ApiError},
+        status.HTTP_413_CONTENT_TOO_LARGE: {"model": ApiError},
+        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {"model": ApiError},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ApiError},
+    },
 )
 def upload_document(
     file: UploadFile,

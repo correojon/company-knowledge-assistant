@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/api/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every document in the library, newest first
+         * @description Every document, newest upload first; the id breaks ties (FR-013).
+         */
+        get: operations["listDocuments"];
+        put?: never;
+        /**
+         * Upload one file; processing continues in the background
+         * @description Store the file, insert a ``pending`` row, and schedule its processing.
+         */
+        post: operations["uploadDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -28,6 +52,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApiError */
+        ApiError: {
+            code: components["schemas"]["ErrorCode"];
+            existing_document: components["schemas"]["DocumentRef"] | null;
+            /** Message */
+            message: string;
+        };
+        /** Body_uploadDocument */
+        Body_uploadDocument: {
+            /** File */
+            file: string;
+        };
         /** DatabaseStatus */
         DatabaseStatus: {
             /** Schema Revision */
@@ -45,6 +81,64 @@ export interface components {
             /** Vector Search Version */
             vector_search_version: string;
         };
+        /** Document */
+        Document: {
+            /** Chunk Count */
+            chunk_count: number;
+            failure_code: components["schemas"]["FailureCode"] | null;
+            /** Failure Message */
+            failure_message: string | null;
+            file_type: components["schemas"]["FileType"];
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Page Count */
+            page_count: number | null;
+            /** Processed At */
+            processed_at: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            status: components["schemas"]["DocumentStatus"];
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+        };
+        /** DocumentList */
+        DocumentList: {
+            /** Items */
+            items: components["schemas"]["Document"][];
+        };
+        /** DocumentRef */
+        DocumentRef: {
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            status: components["schemas"]["DocumentStatus"];
+        };
+        /**
+         * DocumentStatus
+         * @enum {string}
+         */
+        DocumentStatus: "pending" | "processing" | "ready" | "failed";
+        /**
+         * ErrorCode
+         * @enum {string}
+         */
+        ErrorCode: "duplicate" | "too_large" | "unsupported_type" | "empty_file" | "already_processing" | "not_found" | "validation_error";
+        /**
+         * FailureCode
+         * @enum {string}
+         */
+        FailureCode: "no_extractable_text" | "password_protected" | "unreadable" | "interrupted";
+        /**
+         * FileType
+         * @enum {string}
+         */
+        FileType: "pdf" | "docx" | "markdown" | "text";
         /** HealthReport */
         HealthReport: {
             database: components["schemas"]["DatabaseStatus"];
@@ -88,6 +182,86 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentList"];
+                };
+            };
+        };
+    };
+    uploadDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_uploadDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;

@@ -291,7 +291,7 @@ Web application, as in Feature 001:
   - `test_list_empty`.
 
   **Implement** `GET /api/documents` with `operation_id="listDocuments"` in backend/app/api/documents.py. Give `POST` the `operation_id="uploadDocument"` as well.
-- [ ] T022 [US1] Regenerate the API types and add the frontend documents client (FR-020, research.md R13). Run `cd frontend && npm run gen:api` and commit frontend/src/api/openapi.json and schema.d.ts.
+- [X] T022 [US1] Regenerate the API types and add the frontend documents client (FR-020, research.md R13). Run `cd frontend && npm run gen:api` and commit frontend/src/api/openapi.json and schema.d.ts.
 
   **Test first**, in frontend/src/test/documentsApi.test.ts:
   - `listDocuments()` returns typed items, and rejects on a non-2xx response.
