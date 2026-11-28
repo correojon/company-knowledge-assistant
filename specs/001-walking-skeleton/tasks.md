@@ -333,7 +333,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - `backend` override: `environment: OLLAMA_BASE_URL=http://ollama:11434` and `depends_on: ollama`.
 
   No automated test: this is infrastructure. Verify with quickstart V6, including that plain `docker compose up` still starts only `backend` and `frontend`.
-- [ ] T037 [US2] Citation spike script (FR-019, research.md R13). **Test first**, in backend/tests/unit/test_citation_spike.py:
+- [X] T037 [US2] Citation spike script (FR-019, research.md R13). **Test first**, in backend/tests/unit/test_citation_spike.py:
   - `is_compliant(reply, n_sources=3)` returns true for `"... [1]"` and `"[1][3]"`, and false for no marker, `"[0]"` and `"[4]"`.
   - `run_spike(provider_for_model, models)` with a `FakeProvider` returns a 5-prompt × N-model result table.
   - `PROMPTS` has exactly 5 entries, each with 3 numbered sources.
