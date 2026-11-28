@@ -321,7 +321,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - A provider that raises `LLMProviderError` makes it return 1, with the reason on stderr.
 
   **Implement** backend/app/llm/check.py, which uses `load_settings()` and `build_provider`, and streams to stdout with `flush=True`. Add an `if __name__ == "__main__": sys.exit(asyncio.run(...))` guard.
-- [ ] T035 [US2] Secondary LLM badge (US2-4, FR-004). **Test first**, in frontend/src/test/HealthBadge.test.tsx:
+- [X] T035 [US2] Secondary LLM badge (US2-4, FR-004). **Test first**, in frontend/src/test/HealthBadge.test.tsx:
   - An available model shows `LLM: ollama · llama3.2:3b — available`.
   - An unavailable model shows `LLM: ollama · llama3.2:3b — unavailable (cannot reach …)`, and the badge still reads `Backend: healthy`.
   - The LLM badge is hidden while the backend is unreachable.
