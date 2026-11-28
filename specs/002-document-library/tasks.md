@@ -139,7 +139,7 @@ Web application, as in Feature 001:
   - no extension → `None`
 
   **Implement** `sniff(path: Path, filename: str) -> FileType | None` in backend/app/documents/sniff.py, using the standard library only (`zipfile` for the DOCX check, and a block-wise byte scan for the encrypted-package names, research.md R3).
-- [ ] T009 [P] Safe display names (FR-018, research.md R2, data-model.md documents.filename). **Test first**, in backend/tests/unit/test_storage.py, `test_sanitize_filename`, parametrised:
+- [X] T009 [P] Safe display names (FR-018, research.md R2, data-model.md documents.filename). **Test first**, in backend/tests/unit/test_storage.py, `test_sanitize_filename`, parametrised:
   - `../../etc/passwd` → `passwd`
   - `C:\\docs\\a.pdf` → `a.pdf`
   - control characters and NUL are removed
