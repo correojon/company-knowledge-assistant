@@ -456,7 +456,7 @@ Web application, as in Feature 001:
 
 **Purpose**: Contract completeness, log hygiene, docs, samples and end-to-end validation
 
-- [ ] T038 [P] Document content stays out of logs (FR-019, Constitution X, research.md R18). **Test first**, in backend/tests/integration/test_no_content_in_logs.py, with `caplog` at DEBUG:
+- [X] T038 [P] Document content stays out of logs (FR-019, Constitution X, research.md R18). **Test first**, in backend/tests/integration/test_no_content_in_logs.py, with `caplog` at DEBUG:
   - Upload, process, re-process, fail (corrupt file) and delete documents with distinctive file names and body text.
   - Assert that no captured record contains either.
 
