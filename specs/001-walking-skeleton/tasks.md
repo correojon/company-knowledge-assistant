@@ -291,7 +291,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - Connection errors, timeouts (`llm_timeout_seconds`), non-2xx responses and malformed JSON all raise `LLMProviderError` with a one-line reason.
 
   **Implement** in backend/app/llm/ollama.py, replacing the T008 stubs.
-- [ ] T030 [P] [US2] `OpenAICompatProvider.check()` (US2-4, FR-012, hosted edge cases, research.md R7). **Test first**, in backend/tests/integration/test_openai_compat_provider.py:
+- [X] T030 [P] [US2] `OpenAICompatProvider.check()` (US2-4, FR-012, hosted edge cases, research.md R7). **Test first**, in backend/tests/integration/test_openai_compat_provider.py:
   - The check sends only `GET {base}/models`, with `Authorization: Bearer <key>`.
   - The model matches by `id`, or by `id` with a `models/` prefix stripped.
   - Responses map to reasons: 401 and 403 give `provider rejected the API key (HTTP 401)`, 429 gives `provider rate limit reached (HTTP 429)`, 5xx gives `unexpected response (HTTP 5xx)`, and a connection error gives `cannot reach <base>`.
