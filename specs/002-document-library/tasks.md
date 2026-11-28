@@ -122,7 +122,7 @@ Web application, as in Feature 001:
     - an exception handler for `ApiErrorException`
     - a `RequestValidationError` handler that only reshapes errors raised under `/api/documents` paths. Health stays as it is.
   - Add a database-session dependency in backend/app/api/deps.py that reads the engine from `app.state.app_state`.
-- [ ] T008 [P] File-type check (FR-002, research.md R3). **Test first**, in backend/tests/unit/test_sniff.py, parametrised over extension × leading bytes:
+- [X] T008 [P] File-type check (FR-002, research.md R3). **Test first**, in backend/tests/unit/test_sniff.py, parametrised over extension × leading bytes:
   - `.pdf` with `%PDF-` → `pdf`
   - `.PDF` → `pdf`
   - `.pdf` with PNG bytes → `None`
