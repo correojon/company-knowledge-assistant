@@ -262,6 +262,25 @@ def reprocess_document(
     return Document.model_validate(document)
 
 
+@router.delete(
+    "/documents/{document_id}",
+    operation_id="deleteDocument",
+    summary="Remove the document, its stored file and all of its pieces",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=_NOT_FOUND_RESPONSES,
+)
+def delete_document(
+    document_id: int, session: SessionDep, settings: SettingsDep
+) -> Response:
+    """Allowed in any status; a run in progress is discarded (FR-017)."""
+    if not service.delete_document(session, document_id, settings.files_dir):
+        raise ApiErrorException(
+            status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 MEDIA_TYPES: dict[FileType, str] = {
     FileType.PDF: "application/pdf",
     FileType.DOCX: (

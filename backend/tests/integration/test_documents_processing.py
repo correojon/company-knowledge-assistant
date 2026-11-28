@@ -492,3 +492,116 @@ def test_failed_rerun_leaves_no_stale_chunks(
     assert document.chunk_count == 0
     assert _chunks(client, document_id) == []
     assert client.get(f"/api/documents/{document_id}/chunks").json()["total"] == 0
+
+
+# Deleting (US3-6, US3-7, FR-017, SC-007, research.md R6).
+
+
+def _stored_file(client: TestClient, document_id: int) -> Path:
+    app: FastAPI = client.app  # type: ignore[assignment]
+    settings: Settings = app.state.settings
+    return settings.files_dir / _document(client, document_id).sha256
+
+
+def _row_counts(client: TestClient) -> tuple[int, int]:
+    with _session(client) as session:
+        documents = len(list(session.exec(select(Document))))
+        chunks = len(list(session.exec(select(Chunk))))
+    return documents, chunks
+
+
+def test_delete_removes_row_chunks_file_then_reupload_ok(
+    client: TestClient, tmp_path: Path
+) -> None:
+    source = text_file(tmp_path / "a.txt", b"First point.\n\nSecond point.\n")
+    document_id = _upload(client, source)
+    stored = _stored_file(client, document_id)
+    assert stored.is_file()
+    assert _chunks(client, document_id)
+
+    response = client.delete(f"/api/documents/{document_id}")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    listed = [item["id"] for item in client.get("/api/documents").json()["items"]]
+    assert document_id not in listed
+    assert _chunks(client, document_id) == []
+    assert not stored.exists()
+    assert client.get(f"/api/documents/{document_id}").status_code == 404
+
+    again = _upload(client, source)
+    assert again != document_id
+    assert _document(client, again).status == "ready"
+    assert stored.is_file()
+
+
+def test_delete_during_processing_not_resurrected(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    real_parse = text.parse
+
+    def held(path: Path) -> ParseResult:
+        entered.set()
+        assert release.wait(timeout=10)
+        return real_parse(path)
+
+    monkeypatch.setattr(text, "parse", held)
+    source = text_file(tmp_path / "a.txt", b"First point.\n\nSecond point.\n")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_upload, client, source)
+        try:
+            assert entered.wait(timeout=10)
+            (row,) = client.get("/api/documents").json()["items"]
+            assert row["status"] == "processing"
+            response = client.delete(f"/api/documents/{row['id']}")
+        finally:
+            release.set()
+        assert future.result(timeout=10) == row["id"]
+
+    assert response.status_code == 204
+    assert _row_counts(client) == (0, 0)
+    assert client.get("/api/documents").json()["items"] == []
+
+
+def test_delete_unknown_404(client: TestClient) -> None:
+    response = client.delete("/api/documents/9999")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
+
+
+def test_unlink_failure_still_deletes_row(
+    client: TestClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    document_id = _upload(
+        client, text_file(tmp_path / "private-plan.txt", b"Some words.\n")
+    )
+    stored = _stored_file(client, document_id)
+
+    def refuse(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(f"cannot remove {self}")
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    caplog.set_level("DEBUG")
+    response = client.delete(f"/api/documents/{document_id}")
+    monkeypatch.undo()
+
+    assert response.status_code == 204
+    assert _row_counts(client) == (0, 0)
+    assert stored.is_file()
+    warnings = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == service.logger.name and r.levelname == "WARNING"
+    ]
+    assert warnings == [
+        f"document {document_id}: stored file not removed (PermissionError)"
+    ]
+    assert "private-plan" not in caplog.text
+    assert stored.name not in caplog.text
+    assert "cannot remove" not in caplog.text

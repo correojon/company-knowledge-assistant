@@ -5,6 +5,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 from sqlalchemy import Engine, Update, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
@@ -135,6 +136,35 @@ def reprocess(session: Session, document_id: int) -> Document | None:
     if result.rowcount == 0:
         raise AlreadyProcessingError
     return document
+
+
+def delete_document(session: Session, document_id: int, files_dir: Path) -> bool:
+    """Delete the row, its chunks (by cascade), then the stored file (FR-017, R6).
+
+    Returns False for an unknown id. The row goes first, so a run in progress
+    finds nothing to write and a download never meets a row without its file. A
+    failed unlink is logged without the name or path; the startup sweep (R7)
+    removes the file later.
+    """
+    sha256 = session.scalar(
+        select(_documents.c.sha256).where(_documents.c.id == document_id)
+    )
+    if sha256 is None:
+        return False
+    session.execute(delete(_documents).where(_documents.c.id == document_id))
+    session.commit()
+    if find_by_sha256(session, sha256) is not None:
+        return True  # The same bytes were uploaded again meanwhile; keep the file.
+    try:
+        (files_dir / sha256).unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning(
+            "document %d: stored file not removed (%s)",
+            document_id,
+            type(exc).__name__,
+        )
+    logger.info("document %d: deleted", document_id)
+    return True
 
 
 @dataclass(frozen=True)

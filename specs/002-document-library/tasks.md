@@ -416,7 +416,7 @@ Web application, as in Feature 001:
   - `test_failed_rerun_leaves_no_stale_chunks`.
 
   **Implement** `reprocess(session, id)` in backend/app/documents/service.py and `POST /api/documents/{document_id}/reprocess` (`reprocessDocument`).
-- [ ] T033 [US3] Delete (US3-6, US3-7, FR-017, SC-007, research.md R6). **Test first**, in backend/tests/integration/test_documents_processing.py:
+- [X] T033 [US3] Delete (US3-6, US3-7, FR-017, SC-007, research.md R6). **Test first**, in backend/tests/integration/test_documents_processing.py:
   - `test_delete_removes_row_chunks_file_then_reupload_ok`: 204; the list no longer has it; 0 chunks; `files/<sha256>` is gone; the same bytes upload with 202.
   - `test_delete_during_processing_not_resurrected`: a probe parser blocks on a `threading.Event`; delete returns 204; release it; still 0 rows and 0 chunks.
   - `test_delete_unknown_404`.
