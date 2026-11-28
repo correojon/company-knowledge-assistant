@@ -315,7 +315,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
   - Assert that the key, and its first 8 characters, are absent from the health JSON, every log record and `repr(settings)`.
 
   Prove the test can fail by temporarily logging the key. Fix any leak in backend/app/ before finishing.
-- [ ] T034 [US2] Dev check command (FR-010, research.md R12). **Test first**, in backend/tests/unit/test_llm_check.py:
+- [X] T034 [US2] Dev check command (FR-010, research.md R12). **Test first**, in backend/tests/unit/test_llm_check.py:
   - `main(["Say hello"])` with the fake provider prints `provider=fake model=fake`, then the streamed canned reply, and returns 0.
   - With no arguments, it uses a default prompt.
   - A provider that raises `LLMProviderError` makes it return 1, with the reason on stderr.
