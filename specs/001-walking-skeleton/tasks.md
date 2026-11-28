@@ -397,7 +397,7 @@ Web application: `backend/` (FastAPI package at `backend/app/`, tests at `backen
 
 **Purpose**: End-to-end validation and cleanup across stories
 
-- [ ] T045 [P] Replace the template boilerplate in backend/README.md and frontend/README.md with a short pointer to the root README.md and the commands that apply to each folder.
+- [X] T045 [P] Replace the template boilerplate in backend/README.md and frontend/README.md with a short pointer to the root README.md and the commands that apply to each folder.
 - [ ] T046 [P] Secret and ignore check (SC-007, quickstart V10): `git log -p | grep -iE "api[_-]?key\s*=\s*\S{8,}"` prints nothing, and `git check-ignore .env data/` succeeds. Fix .gitignore if needed.
 - [ ] T047 Run quickstart V7 locally with Ollama stopped and `LLM_PROVIDER=ollama` in `.env`. Expect 10 consecutive `uv run pytest -q -p no:cacheprovider` runs, all green, under 2 min each (SC-004, SC-005), and the frontend checks green. Fix any flaky test in backend/tests/ or frontend/src/test/ at its root cause. Never weaken an assertion.
 - [ ] T048 Full quickstart validation in a fresh clone in a temporary folder: V1–V6, V8–V10, following README.md word for word. Record the first build time and the time to healthy (SC-001, SC-002, SC-003, SC-008). Correct README.md or the affected file for every deviation, and update specs/001-walking-skeleton/spec.md first if reality differs from the spec.
