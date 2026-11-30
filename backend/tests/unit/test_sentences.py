@@ -96,3 +96,18 @@ def test_no_break_after_abbreviations(text: str) -> None:
 def test_breaks_after_abbreviation_sentences_resume() -> None:
     text = "Ask Mr. Smith. He knows."
     assert split_sentences(text) == ["Ask Mr. Smith. ", "He knows."]
+
+
+def test_a_long_run_of_initials_splits_in_linear_time() -> None:
+    """Skipped boundaries (initials) must not rescan the whole sentence each time."""
+    import time
+
+    text = "A. " * 400_000 + "End."  # about 1.2 MB; quadratic took 10 s here
+
+    started = time.monotonic()
+    sentences = split_sentences(text)
+    elapsed = time.monotonic() - started
+
+    assert "".join(sentences) == text
+    assert sentences == [text]
+    assert elapsed < 3

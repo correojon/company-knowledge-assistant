@@ -32,6 +32,10 @@ _BOUNDARY = re.compile(
 _ABBREVIATIONS = frozenset({"e.g.", "i.e.", "mr.", "mrs.", "ms.", "dr.", "no.", "fig."})
 _INITIAL = re.compile(r"[A-Z]\.")
 _OPENING_PUNCTUATION = "([{\"'"
+# How far back to look for the start of the word before a ``.``. Longer than any
+# abbreviation plus opening punctuation, and it keeps skipped boundaries from
+# rescanning the whole sentence each time (which made long runs quadratic).
+_WORD_LOOKBACK = 32
 
 
 def split_sentences(text: str) -> list[str]:
@@ -57,8 +61,9 @@ def _ends_with_abbreviation(text: str, start: int, mark: int) -> bool:
     """Whether the word ending at the ``.`` at ``mark`` is a known abbreviation."""
     if text[mark] != ".":
         return False
-    word_start = max(text.rfind(ch, start, mark) for ch in " \t\n\r\f\v") + 1
-    word = text[max(word_start, start) : mark + 1].lstrip(_OPENING_PUNCTUATION)
+    low = max(start, mark - _WORD_LOOKBACK)
+    word_start = max(text.rfind(ch, low, mark) for ch in " \t\n\r\f\v") + 1
+    word = text[max(word_start, low) : mark + 1].lstrip(_OPENING_PUNCTUATION)
     return word.lower() in _ABBREVIATIONS or _INITIAL.fullmatch(word) is not None
 
 
