@@ -4,6 +4,7 @@ Uploads go through ``TestClient``, which runs the background task before the req
 call returns, so each document has reached its final status once ``post`` returns.
 """
 
+import io
 import re
 import threading
 import time
@@ -23,6 +24,7 @@ from app.documents import service
 from app.documents.chunking import split_sentences
 from app.documents.models import Chunk, Document, FileType
 from app.documents.parsers import ParseResult, text
+from app.documents.storage import receive_upload
 from tests.fixtures.builders import (
     Heading,
     Paragraph,
@@ -605,3 +607,55 @@ def test_unlink_failure_still_deletes_row(
     assert "private-plan" not in caplog.text
     assert stored.name not in caplog.text
     assert "cannot remove" not in caplog.text
+
+
+def test_delete_racing_a_reupload_of_the_same_bytes_keeps_the_new_file(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The delete pauses after finding no other row for the bytes, before it unlinks.
+    An upload of the same bytes in that gap must not lose its stored file."""
+    data = b"The same bytes, uploaded twice.\n"
+    first = _upload(client, text_file(tmp_path / "notes.txt", data))
+    sha256 = _document(client, first).sha256
+    engine, settings = _engine_and_settings(client)
+    assert isinstance(engine, Engine) and isinstance(settings, Settings)
+
+    paused = threading.Event()
+    go = threading.Event()
+    real_find = service.find_by_sha256
+
+    def find_then_pause(session: Session, digest: str) -> Document | None:
+        found = real_find(session, digest)
+        if threading.current_thread().name == "deleter":
+            paused.set()
+            go.wait(5)
+        return found
+
+    monkeypatch.setattr(service, "find_by_sha256", find_then_pause)
+
+    def delete() -> None:
+        with Session(engine) as session:
+            service.delete_document(session, first, settings.files_dir)
+
+    def upload_again() -> int:
+        received = receive_upload(io.BytesIO(data), settings.tmp_dir)
+        with Session(engine) as session:
+            document = service.add_document(
+                session, received, "notes.txt", FileType.TEXT, settings.files_dir
+            )
+            assert document.id is not None
+            return document.id
+
+    deleter = threading.Thread(target=delete, name="deleter")
+    deleter.start()
+    assert paused.wait(5)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        upload = pool.submit(upload_again)
+        time.sleep(0.3)  # without serialisation the upload finishes in this gap
+        go.set()
+        second = upload.result(timeout=5)
+    deleter.join(5)
+
+    assert second != first
+    assert _document(client, second).sha256 == sha256
+    assert (settings.files_dir / sha256).read_bytes() == data

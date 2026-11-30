@@ -40,7 +40,6 @@ from app.documents.models import DocumentStatus, FailureCode, FileType
 from app.documents.sniff import sniff
 from app.documents.storage import (
     FileTooLargeError,
-    commit_file,
     discard,
     receive_upload,
     sanitize_filename,
@@ -378,9 +377,10 @@ def upload_document(
         raise _duplicate(existing)
     # A concurrent upload of the same bytes may commit the same ``files/<sha256>``;
     # the bytes are identical, so the winner's file stays valid either way.
-    commit_file(received, settings.files_dir)
     try:
-        document = service.create_document(session, received, filename, file_type)
+        document = service.add_document(
+            session, received, filename, file_type, settings.files_dir
+        )
     except service.DuplicateDocumentError as clash:
         raise _duplicate(clash.existing) from None
     assert document.id is not None

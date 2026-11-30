@@ -26,7 +26,7 @@ from app.documents.models import (
     FileType,
 )
 from app.documents.parsers import ParseError, parse
-from app.documents.storage import Received
+from app.documents.storage import Received, commit_file
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,11 @@ _processing_lock = threading.Lock()
 _processing_executor = ThreadPoolExecutor(
     max_workers=1, thread_name_prefix="document-processing"
 )
+
+# Serialises writing ``files/<sha256>`` plus its row (upload) against removing the
+# row plus the file (delete), so a delete never unlinks a file a new upload just
+# committed for the same bytes.
+_stored_file_lock = threading.Lock()
 
 _documents = Document.__table__
 _chunks = Chunk.__table__
@@ -86,6 +91,24 @@ def create_document(
         raise DuplicateDocumentError(existing) from None
     session.refresh(document)
     return document
+
+
+def add_document(
+    session: Session,
+    received: Received,
+    filename: str,
+    file_type: FileType,
+    files_dir: Path,
+) -> Document:
+    """Commit the upload's file to ``files/<sha256>`` and insert its ``pending`` row.
+
+    Both happen under the stored-file lock that ``delete_document`` also takes, so
+    the two never interleave. Raises ``DuplicateDocumentError`` like
+    ``create_document``; the committed bytes are identical then, so the file stays.
+    """
+    with _stored_file_lock:
+        commit_file(received, files_dir)
+        return create_document(session, received, filename, file_type)
 
 
 def list_documents(session: Session) -> list[Document]:
@@ -161,18 +184,19 @@ def delete_document(session: Session, document_id: int, files_dir: Path) -> bool
     )
     if sha256 is None:
         return False
-    session.execute(delete(_documents).where(_documents.c.id == document_id))
-    session.commit()
-    if find_by_sha256(session, sha256) is not None:
-        return True  # The same bytes were uploaded again meanwhile; keep the file.
-    try:
-        (files_dir / sha256).unlink(missing_ok=True)
-    except OSError as exc:
-        logger.warning(
-            "document %d: stored file not removed (%s)",
-            document_id,
-            type(exc).__name__,
-        )
+    with _stored_file_lock:
+        session.execute(delete(_documents).where(_documents.c.id == document_id))
+        session.commit()
+        if find_by_sha256(session, sha256) is not None:
+            return True  # The same bytes were uploaded again; keep the file.
+        try:
+            (files_dir / sha256).unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning(
+                "document %d: stored file not removed (%s)",
+                document_id,
+                type(exc).__name__,
+            )
     logger.info("document %d: deleted", document_id)
     return True
 
