@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import insert, update
+from sqlalchemy import insert, select, update
 
 from app.documents import service
 from app.documents.errors import FAILURE_MESSAGES
@@ -333,3 +333,21 @@ def test_download_unknown_404(client: TestClient) -> None:
         "message": "No such document.",
         "existing_document": None,
     }
+
+
+def test_download_whose_file_is_gone_404(client: TestClient) -> None:
+    """A delete can unlink the file between the row read and the response."""
+    uploaded = _upload(client, "gone.txt", b"Removed under the download.")
+    app: FastAPI = client.app  # type: ignore[assignment]
+    with app.state.app_state.engine.connect() as connection:
+        sha256 = connection.scalar(
+            select(Document.__table__.c.sha256).where(
+                Document.__table__.c.id == uploaded["id"]
+            )
+        )
+    (app.state.settings.files_dir / sha256).unlink()
+
+    response = client.get(f"/api/documents/{uploaded['id']}/file")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"

@@ -330,8 +330,14 @@ def download_document_file(
 ) -> FileResponse:
     """Any status may be downloaded, ``failed`` included (research.md R15)."""
     document = _require_document(session, document_id)
+    path = settings.files_dir / document.sha256
+    if not path.is_file():
+        # Deleted between reading the row and answering; a 500 would also log the path.
+        raise ApiErrorException(
+            status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE
+        )
     return FileResponse(
-        settings.files_dir / document.sha256,
+        path,
         media_type=MEDIA_TYPES[document.file_type],
         headers={"Content-Disposition": _content_disposition(document.filename)},
     )
