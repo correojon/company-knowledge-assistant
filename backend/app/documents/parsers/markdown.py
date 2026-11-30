@@ -12,6 +12,9 @@ from app.documents.parsers.text import decode_text
 _NEWLINES = re.compile(r"\r\n?")
 _FRONT_MATTER_OPEN = "---"
 _FRONT_MATTER_CLOSE = frozenset({"---", "..."})
+# A YAML mapping line such as ``title: Handbook``. Without one, a leading ``---``
+# pair is two thematic breaks around ordinary text, which must be kept.
+_YAML_KEY = re.compile(r"^[A-Za-z_][\w-]*\s*:(\s|$)")
 
 
 def parse(path: Path) -> ParseResult:
@@ -43,7 +46,9 @@ def _drop_front_matter(lines: list[str]) -> list[str]:
         return lines
     for index in range(1, len(lines)):
         if lines[index].rstrip() in _FRONT_MATTER_CLOSE:
-            return lines[index + 1 :]
+            if any(_YAML_KEY.match(line) for line in lines[1:index]):
+                return lines[index + 1 :]
+            return lines
     return lines
 
 

@@ -162,3 +162,16 @@ def test_no_body_text_has_no_extractable_text(tmp_path: Path, source: str) -> No
         _parse(tmp_path, source)
 
     assert caught.value.code is FailureCode.NO_EXTRACTABLE_TEXT
+
+
+def test_a_leading_thematic_break_pair_is_not_front_matter(tmp_path: Path) -> None:
+    """A file that opens with a ``---`` rule keeps the text up to the next rule."""
+    source = "---\n\nA note between two rules.\n\n---\n\nMore text.\n"
+
+    result = _parse(tmp_path, source)
+
+    assert result.sections == (
+        Section(
+            heading=None, text="---\n\nA note between two rules.\n\n---\n\nMore text."
+        ),
+    )
