@@ -72,6 +72,8 @@ export function DocumentDetail({
   const [chunks, setChunks] = useState<Chunk[] | null>(null)
   const [total, setTotal] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
+  // Separate, so loading the pieces never clears a failure to load the document.
+  const [documentError, setDocumentError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -87,10 +89,12 @@ export function DocumentDetail({
     const { signal } = current
     getDocument(id, signal).then(
       (document) => {
-        if (!signal.aborted) setFetched(document)
+        if (signal.aborted) return
+        setFetched(document)
+        setDocumentError(null)
       },
       () => {
-        if (!signal.aborted) setError("Could not load the document.")
+        if (!signal.aborted) setDocumentError("Could not load the document.")
       },
     )
     listDocumentChunks(id, 0, CHUNK_PAGE_SIZE, signal).then(
@@ -248,6 +252,7 @@ export function DocumentDetail({
         {document.page_count !== null && <Field term="Pages">{document.page_count}</Field>}
       </dl>
 
+      {documentError && <p className="text-sm text-destructive">{documentError}</p>}
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {chunks === null ? (

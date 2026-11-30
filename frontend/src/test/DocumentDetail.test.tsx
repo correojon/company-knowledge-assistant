@@ -194,6 +194,16 @@ describe("DocumentDetail", () => {
     expect(within(detail()).getByText("no extractable text")).toBeVisible()
   })
 
+  it("keeps the document's load error when its pieces load", async () => {
+    await openDocument([makeDocument()], "handbook.pdf")
+    const get = take(getCalls, "get")
+    await act(async () => get.reject(new Error("500")))
+    await answerChunks(page([makeChunk(0)], 1))
+
+    expect(within(detail()).getByText("Could not load the document.")).toBeVisible()
+    expect(within(detail()).getByText("Piece number 0.")).toBeVisible()
+  })
+
   it("shows each piece's text, page label and heading", async () => {
     await openDocument([makeDocument()], "handbook.pdf")
     await answerGet(makeDocument())
