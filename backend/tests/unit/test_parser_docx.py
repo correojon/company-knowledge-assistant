@@ -179,3 +179,31 @@ def test_bad_zip_raises_unreadable(tmp_path: Path, cut: str) -> None:
         docx_parser.parse(path)
 
     assert caught.value.code is FailureCode.UNREADABLE
+
+
+def test_text_inside_block_content_controls_is_kept(tmp_path: Path) -> None:
+    """Templates and cover pages keep body text in ``w:sdt`` content controls."""
+    from docx.oxml import OxmlElement
+
+    document = python_docx.Document()
+    document.add_heading("Policy", level=1)
+    wrapped = document.add_paragraph("Text inside a content control.")
+    document.add_paragraph("Text after it.")
+
+    sdt = OxmlElement("w:sdt")
+    sdt_content = OxmlElement("w:sdtContent")
+    wrapped._p.addprevious(sdt)
+    sdt.append(OxmlElement("w:sdtPr"))
+    sdt.append(sdt_content)
+    sdt_content.append(wrapped._p)  # moves the paragraph into the control
+    path = tmp_path / "template.docx"
+    document.save(str(path))
+
+    result = docx_parser.parse(path)
+
+    assert result.sections == (
+        Section(
+            heading="Policy",
+            text="Text inside a content control.\n\nText after it.",
+        ),
+    )

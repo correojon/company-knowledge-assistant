@@ -1,7 +1,9 @@
 """DOCX parser (research.md R9)."""
 
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import docx
 from docx.opc.exceptions import PackageNotFoundError
@@ -17,6 +19,10 @@ from app.documents.sniff import OLE_MAGIC
 _HEADING_STYLE_IDS = frozenset({"Title", *(f"Heading{n}" for n in range(1, 10))})
 _CELL_SEPARATOR = " | "
 _BLOCK_SEPARATOR = "\n\n"
+_P = qn("w:p")
+_TBL = qn("w:tbl")
+_SDT = qn("w:sdt")
+_SDT_CONTENT = qn("w:sdtContent")
 
 
 def parse(path: Path) -> ParseResult:
@@ -38,8 +44,8 @@ def parse(path: Path) -> ParseResult:
     sections: list[Section] = []
     heading: str | None = None
     blocks: list[str] = []
-    for element in document.element.body.iterchildren():
-        if element.tag == qn("w:p"):
+    for element in _blocks(document.element.body):
+        if element.tag == _P:
             paragraph = Paragraph(element, document)
             text = paragraph.text.strip()
             if element.style in _HEADING_STYLE_IDS and text:
@@ -47,7 +53,7 @@ def parse(path: Path) -> ParseResult:
                 heading, blocks = text, []
             elif text:
                 blocks.append(text)
-        elif element.tag == qn("w:tbl"):
+        elif element.tag == _TBL:
             table = _table_text(Table(element, document))
             if table:
                 blocks.append(table)
@@ -56,6 +62,17 @@ def parse(path: Path) -> ParseResult:
     if not sections:
         raise ParseError(FailureCode.NO_EXTRACTABLE_TEXT)
     return ParseResult(sections=tuple(sections), page_count=None)
+
+
+def _blocks(container: Any) -> Iterator[Any]:
+    """Paragraphs and tables in document order, including those inside block-level
+    content controls (``w:sdt``), which templates and cover pages often use."""
+    for element in container.iterchildren():
+        if element.tag in (_P, _TBL):
+            yield element
+        elif element.tag == _SDT:
+            for content in element.iterchildren(_SDT_CONTENT):
+                yield from _blocks(content)
 
 
 def _table_text(table: Table) -> str:
