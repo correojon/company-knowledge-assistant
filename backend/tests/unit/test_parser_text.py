@@ -56,3 +56,16 @@ def test_same_bytes_give_the_same_result(tmp_path: Path) -> None:
     data = "Déjà vu.\n".encode()
 
     assert _parse(tmp_path, data) == _parse(tmp_path, data)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"First paragraph.\r\n\r\nSecond paragraph.\r\n",  # Windows
+        b"First paragraph.\r\rSecond paragraph.\r",  # classic Mac
+    ],
+)
+def test_line_endings_become_lf(tmp_path: Path, data: bytes) -> None:
+    result = _parse(tmp_path, data)
+
+    assert result.sections[0].text == "First paragraph.\n\nSecond paragraph.\n"

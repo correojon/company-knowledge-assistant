@@ -1,9 +1,14 @@
 """Plain-text parser (research.md R9)."""
 
+import re
 from pathlib import Path
 
 from app.documents.models import FailureCode
 from app.documents.parsers import ParseError, ParseResult, Section
+
+# Windows (CRLF) and classic Mac (CR) line endings become LF, as in markdown.py, so
+# pieces carry no stray CR and blank lines still split paragraphs.
+_NEWLINES = re.compile(r"\r\n?")
 
 
 def decode_text(data: bytes) -> str:
@@ -17,7 +22,7 @@ def decode_text(data: bytes) -> str:
 
 
 def parse(path: Path) -> ParseResult:
-    content = decode_text(path.read_bytes())
+    content = _NEWLINES.sub("\n", decode_text(path.read_bytes()))
     if not content.strip():
         raise ParseError(FailureCode.NO_EXTRACTABLE_TEXT)
     return ParseResult(sections=(Section(heading=None, text=content),), page_count=None)
