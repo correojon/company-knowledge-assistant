@@ -253,7 +253,7 @@ def reprocess_document(
             status.HTTP_404_NOT_FOUND, ErrorCode.NOT_FOUND, NOT_FOUND_MESSAGE
         )
     background.add_task(
-        service.process_document,
+        service.run_processing,
         engine,
         settings,
         document_id,
@@ -385,7 +385,7 @@ def upload_document(
         raise _duplicate(clash.existing) from None
     assert document.id is not None
     background.add_task(
-        service.process_document, engine, settings, document.id, attempt=0
+        service.run_processing, engine, settings, document.id, attempt=0
     )
     return Document.model_validate(document)
 

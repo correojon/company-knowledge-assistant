@@ -1,9 +1,12 @@
 """Document records and background processing (contracts/ingestion.md, R5, R6)."""
 
+import asyncio
+import functools
 import logging
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,6 +32,12 @@ logger = logging.getLogger(__name__)
 
 # PyMuPDF is not thread-safe, so documents are processed one at a time (R5).
 _processing_lock = threading.Lock()
+
+# Queued jobs wait on this single worker, not in the shared request threadpool, so a
+# large batch of uploads never starves the API's own sync routes of threads.
+_processing_executor = ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="document-processing"
+)
 
 _documents = Document.__table__
 _chunks = Chunk.__table__
@@ -242,6 +251,22 @@ def _remove(path: Path) -> bool:
 class _Claimed:
     file_type: FileType
     sha256: str
+
+
+async def run_processing(
+    engine: Engine, settings: Settings, document_id: int, attempt: int
+) -> None:
+    """Background task: run ``process_document`` on the single processing worker.
+
+    Awaiting the worker holds no request-threadpool thread, so routes keep answering
+    however many documents are queued. ``process_document`` is looked up at call
+    time, so tests can still monkeypatch it.
+    """
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(
+        _processing_executor,
+        functools.partial(process_document, engine, settings, document_id, attempt),
+    )
 
 
 def process_document(
