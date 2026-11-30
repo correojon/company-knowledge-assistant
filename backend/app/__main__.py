@@ -35,6 +35,7 @@ def main() -> None:
         print(f"Startup failed: {str(exc).rstrip('.')}.", file=sys.stderr)
         sys.exit(1)
     print(state.migration_summary, flush=True)
+    print(state.recovery.summary, flush=True)
 
     try:
         uvicorn.run(create_app(settings, state=state), host=HOST, port=PORT)

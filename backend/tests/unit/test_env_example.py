@@ -12,6 +12,9 @@ ENV_EXAMPLE = REPO_ROOT / ".env.example"
 CONFIGURATION_CONTRACT = (
     REPO_ROOT / "specs" / "001-walking-skeleton" / "contracts" / "configuration.md"
 )
+DOCUMENT_LIBRARY_CONTRACT = (
+    REPO_ROOT / "specs" / "002-document-library" / "contracts" / "configuration.md"
+)
 COMPOSE_ONLY_KEYS = {"BACKEND_PORT", "FRONTEND_PORT", "API_PROXY_TARGET"}
 SETTINGS_KEYS = {name.upper() for name in Settings.model_fields}
 
@@ -21,11 +24,19 @@ def _example_keys() -> list[str]:
     return [line.split("=")[0] for line in lines if line and not line.startswith("#")]
 
 
-def _contract_keys() -> list[str]:
-    """Keys of the "Environment variables" table, in table order."""
-    section = CONFIGURATION_CONTRACT.read_text().split("## Environment variables")[1]
+def _table_keys(contract: Path, heading: str) -> list[str]:
+    """Keys of the table under ``heading``, in table order."""
+    section = contract.read_text().split(f"## {heading}\n")[1]
     section = section.split("\n## ")[0]
     return re.findall(r"^\| `([A-Z_]+)` \|", section, flags=re.MULTILINE)
+
+
+def _contract_keys() -> list[str]:
+    """Feature 001's table, with Feature 002's new keys inserted after DATA_DIR."""
+    keys = _table_keys(CONFIGURATION_CONTRACT, "Environment variables")
+    added = _table_keys(DOCUMENT_LIBRARY_CONTRACT, "New environment variables")
+    after = keys.index("DATA_DIR") + 1
+    return keys[:after] + added + keys[after:]
 
 
 @pytest.fixture

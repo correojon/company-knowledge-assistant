@@ -40,7 +40,7 @@ def test_health_ok_with_fake_provider(app_factory: AppFactory) -> None:
 
     assert body["database"] == {
         "status": "ok",
-        "schema_revision": "0001_baseline",
+        "schema_revision": "0002_documents",
         "vector_search": "ok",
         "vector_search_version": body["database"]["vector_search_version"],
     }

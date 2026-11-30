@@ -36,15 +36,16 @@ def _reason(exc: BaseException) -> str:
     return lines[0] if lines else type(exc).__name__
 
 
-def prepare_data_dir(path: Path) -> None:
-    """Create ``path`` if needed and prove it is writable with a probe file."""
-    probe = path / f".write-probe-{uuid.uuid4().hex}"
-    try:
-        path.mkdir(parents=True, exist_ok=True)
-        probe.write_bytes(b"")
-        probe.unlink()
-    except OSError as exc:
-        raise StartupError(f"data directory '{path}' is not writable") from exc
+def prepare_data_dir(path: Path, *subdirs: Path) -> None:
+    """Create ``path`` and ``subdirs`` if needed and prove each is writable."""
+    for directory in (path, *subdirs):
+        probe = directory / f".write-probe-{uuid.uuid4().hex}"
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            probe.write_bytes(b"")
+            probe.unlink()
+        except OSError as exc:
+            raise StartupError(f"data directory '{directory}' is not writable") from exc
 
 
 def _on_connect(dbapi_connection: sqlite3.Connection, _record: object) -> None:
@@ -57,12 +58,13 @@ def _on_connect(dbapi_connection: sqlite3.Connection, _record: object) -> None:
     try:
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=5000")
     finally:
         cursor.close()
 
 
 def create_db_engine(database_path: Path) -> Engine:
-    """Engine whose every connection has sqlite-vec loaded, WAL and foreign keys on."""
+    """Engine with sqlite-vec loaded, WAL, foreign keys and a busy timeout."""
     engine = create_engine(f"sqlite:///{database_path}")
     event.listen(engine, "connect", _on_connect)
     return engine

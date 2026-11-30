@@ -39,7 +39,21 @@ describe("AppShell", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Documents" })).toBeVisible()
   })
 
-  it.each(SECTIONS)("shows the %s placeholder when its entry is clicked", (name) => {
+  it("shows the Documents page when its entry is clicked", () => {
+    render(<App />)
+
+    fireEvent.click(navigation().getByRole("button", { name: "Chat" }))
+    fireEvent.click(navigation().getByRole("button", { name: "Documents" }))
+
+    expect(screen.getByRole("heading", { level: 1, name: "Documents" })).toBeVisible()
+    expect(screen.queryByText(/not available yet/)).not.toBeInTheDocument()
+    expect(navigation().getByRole("button", { name: "Documents" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+  })
+
+  it.each(["Search", "Chat"])("shows the %s placeholder when its entry is clicked", (name) => {
     render(<App />)
 
     fireEvent.click(navigation().getByRole("button", { name }))

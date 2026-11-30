@@ -1,0 +1,14 @@
+Glossary
+
+Circulation pump: a pump that moves water around a closed loop, such as a heating
+system, instead of lifting it from one level to another.
+
+Impeller: the rotating part of a pump that pushes the water outwards and so
+creates the flow.
+
+Isolation valve: a valve that shuts off one part of a system so that it can be
+serviced without draining the rest.
+
+Priming: filling a pump with water before starting it, so that it does not run dry.
+
+Shaft seal: the part that stops water from leaking along the motor shaft.
