@@ -486,7 +486,7 @@ Web application, as in Feature 001:
   - where files are stored
 
   Verify by following it during T043.
-- [ ] T043 Full quickstart validation in containers (SC-001, SC-002, SC-009). In a fresh clone in a temporary folder, run `docker compose up --build`, then quickstart.md Q1–Q8 following README.md word for word. Steps that need a person in the browser (drag-and-drop, watching statuses, the Download button) are done by the user. Record the timings for SC-001 and SC-002. Correct README.md, or the affected file, for every deviation. If reality differs from the spec, update specs/002-document-library/spec.md first.
+- [X] T043 Full quickstart validation in containers (SC-001, SC-002, SC-009). In a fresh clone in a temporary folder, run `docker compose up --build`, then quickstart.md Q1–Q8 following README.md word for word. Steps that need a person in the browser (drag-and-drop, watching statuses, the Download button) are done by the user. Record the timings for SC-001 and SC-002. Correct README.md, or the affected file, for every deviation. If reality differs from the spec, update specs/002-document-library/spec.md first.
 
 ---
 

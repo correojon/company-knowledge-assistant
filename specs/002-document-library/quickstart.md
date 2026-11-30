@@ -113,3 +113,17 @@ cd frontend && npm run gen:api && git diff --exit-code -- src/api   # contract i
 ```
 
 Expected: all pass, offline.
+
+## Validation record (T043, 2026-11-30)
+
+Run against a fresh clone of commit dc51cb8 with `docker compose up --build`, using the fake LLM provider (ports changed to 5174/8001 so the run didn't clash with a stack that was already running).
+
+| Check | Result |
+|---|---|
+| SC-001: transfer finished to **pending** | API: 0.01 s from upload to 202, and listed 0.05 s or less after the 202. Browser: under 0.5 s. |
+| SC-002: 20-page, about 500 words per page PDF with bookmarks, upload to **ready** | API: 0.16 s for `long_pdf(pages=20)`, 40 pieces. Browser (`pump-manual.pdf`): under 0.5 s. |
+| SC-009: UI walkthrough using only README.md | Passed: upload, inspect, download, re-process and delete, with no extra instructions. |
+| Q1–Q7 | All passed: API steps scripted, browser steps run by the user. |
+| Q8 | pytest 759 passed, ruff clean, npm test 92 passed, lint and build clean, `gen:api` gives no diff. |
+
+Deviations found and fixed in this runbook: Q7.1 used `pump-manual.pdf` (13 KB, so a duplicate, not too large). Q5.4 and Q6 had no file that took long enough to process (`/tmp/large.pdf` added). README.md and spec.md needed no changes.
